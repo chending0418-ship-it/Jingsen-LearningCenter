@@ -154,13 +154,17 @@ async def serve_gallery():
 
 @app.get("/baseball")
 async def serve_baseball():
-    """提供 Baseball 品牌产品与比赛表现规划栏目。"""
+    """提供 Baseball 父子专区与球员赛季数据。"""
     return serve_static_file("static/baseball.html", "Baseball page not found")
 
 
 @app.get("/static/baseball/{filename}", include_in_schema=False)
 async def serve_baseball_asset(filename: str):
-    if filename not in {"baseballmaster-horizontal.svg", "scorekeeper-icon.png", "coach-icon.png"}:
+    if filename not in {
+        "baseballmaster-horizontal.svg", "scorekeeper-icon.png", "coach-icon.png",
+        "baseball.css", "player.mjs", "statistics.mjs", "season-records.json",
+        "scorekeeper-devices.webp", "training-comparison.webp",
+    }:
         return JSONResponse(status_code=404, content={"error": "Asset not found"})
     return serve_static_file(f"static/baseball/{filename}", "Baseball asset not found")
 
