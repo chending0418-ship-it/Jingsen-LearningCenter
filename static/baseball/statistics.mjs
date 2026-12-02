@@ -27,8 +27,13 @@ export function summarize(group, records) {
   if (group === "batting") {
     const AVG = ratio(counts.H, counts.AB);
     const SLG = ratio(counts.TB, counts.AB);
-    const OBP = ratio(counts.timesOnBase, counts.obpOpportunities);
-    return { ...counts, AVG, SLG, OBP, OPS: add(OBP, SLG) };
+    const freeBases = add(counts.BB, counts.HBP);
+    const onBase = add(counts.H, freeBases);
+    // The sheet has no SF column. Include only sacrifice flies supported by its counts and rate.
+    const verifiedSF = lines.reduce((sum, line) => sum + (line.verifiedSF ?? 0), 0);
+    const opportunities = add(add(counts.AB, freeBases), verifiedSF);
+    const OBP = ratio(onBase, opportunities);
+    return { ...counts, verifiedSF, AVG, SLG, OBP, OPS: add(OBP, SLG) };
   }
   if (group === "pitching") {
     const outs = counts.outs;

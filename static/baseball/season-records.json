@@ -19,8 +19,7 @@
       "SB": 7,
       "CS": 0,
       "HBP": 0,
-      "timesOnBase": 8,
-      "obpOpportunities": 10
+      "verifiedSF": 0
     },
     "pitching": {
       "BF": 17,
@@ -61,9 +60,7 @@
       "TB": 2,
       "SB": 6,
       "CS": 0,
-      "HBP": 0,
-      "timesOnBase": null,
-      "obpOpportunities": null
+      "HBP": 0
     },
     "pitching": {
       "BF": 27,
@@ -83,8 +80,7 @@
       "E": 0,
       "DP": 1,
       "TP": 0
-    },
-    "battingNote": "2026 上海 PONY 秋季 U12 的上垒率与计数有出入，该赛事及相关通算的 OBP、OPS 暂缺。该赛事有 4 个打数、2 个一垒安打，长打率按计数重算为 .500。"
+    }
   },
   {
     "event": "Tournament China 2026",
@@ -106,8 +102,7 @@
       "SB": 2,
       "CS": 0,
       "HBP": 1,
-      "timesOnBase": 9,
-      "obpOpportunities": 15
+      "verifiedSF": 0
     },
     "pitching": {
       "BF": 2,
@@ -149,8 +144,7 @@
       "SB": 3,
       "CS": 0,
       "HBP": 0,
-      "timesOnBase": 6,
-      "obpOpportunities": 20
+      "verifiedSF": 0
     },
     "pitching": {
       "BF": 20,
@@ -192,8 +186,7 @@
       "SB": 5,
       "CS": 0,
       "HBP": 0,
-      "timesOnBase": 5,
-      "obpOpportunities": 12
+      "verifiedSF": 1
     },
     "pitching": {
       "BF": 32,
@@ -235,8 +228,7 @@
       "SB": 7,
       "CS": 0,
       "HBP": 0,
-      "timesOnBase": 6,
-      "obpOpportunities": 10
+      "verifiedSF": 0
     },
     "pitching": {
       "BF": 34,
@@ -278,8 +270,7 @@
       "SB": 5,
       "CS": 0,
       "HBP": 1,
-      "timesOnBase": 4,
-      "obpOpportunities": 9
+      "verifiedSF": 0
     },
     "pitching": {
       "BF": 32,
@@ -321,8 +312,7 @@
       "SB": 15,
       "CS": 0,
       "HBP": 0,
-      "timesOnBase": 12,
-      "obpOpportunities": 16
+      "verifiedSF": 0
     },
     "pitching": {
       "BF": 41,
@@ -364,8 +354,7 @@
       "SB": 9,
       "CS": 0,
       "HBP": 0,
-      "timesOnBase": 5,
-      "obpOpportunities": 8
+      "verifiedSF": 0
     },
     "pitching": {
       "BF": 6,
@@ -407,8 +396,7 @@
       "SB": 5,
       "CS": 0,
       "HBP": 0,
-      "timesOnBase": 9,
-      "obpOpportunities": 10
+      "verifiedSF": 0
     },
     "pitching": {
       "BF": 14,
@@ -450,8 +438,7 @@
       "SB": 2,
       "CS": 0,
       "HBP": 0,
-      "timesOnBase": 2,
-      "obpOpportunities": 6
+      "verifiedSF": 0
     },
     "pitching": {
       "BF": 8,
@@ -492,9 +479,8 @@
       "TB": 2,
       "SB": null,
       "CS": null,
-      "HBP": null,
-      "timesOnBase": 3,
-      "obpOpportunities": 6
+      "HBP": 0,
+      "verifiedSF": 0
     },
     "pitching": {
       "BF": 20,
@@ -534,9 +520,8 @@
       "TB": 0,
       "SB": null,
       "CS": null,
-      "HBP": null,
-      "timesOnBase": 5,
-      "obpOpportunities": 23
+      "HBP": 0,
+      "verifiedSF": 0
     },
     "scope": "season"
   }

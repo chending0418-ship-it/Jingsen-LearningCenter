@@ -24,7 +24,7 @@ const groups = {
       SB: "盗垒成功",
       CS: "盗垒失败",
     },
-    rule: "AVG = H ÷ AB，SLG = TB ÷ AB，OPS = OBP + SLG。原表未单列高飞牺牲打。只有打席数、计数与表内上垒率能唯一确定上垒次数和有效分母时，才用该分数汇总 OBP。",
+    rule: "AVG = H ÷ AB，SLG = TB ÷ AB，OBP =（H + BB + HBP）÷（AB + BB + HBP + SF），OPS = OBP + SLG。SF 只计入可从比赛记录核对的高飞牺牲打。年度和历年通算均先合计计数，再计算比率。",
   },
   pitching: {
     name: "投球",
@@ -184,11 +184,6 @@ function showPlayer(records) {
       );
       output.append(element("p", "左右滑动可查看更多指标", "bb-scroll-hint"));
       output.append(statsTable(group, selected, period, allYears));
-      if (group === "batting") {
-        for (const row of selected.filter((record) => record.battingNote)) {
-          output.append(element("p", row.battingNote, "bb-note"));
-        }
-      }
       if (group === "pitching") {
         output.append(element("p", "ERA 统一折算为每九局自责分，便于跨赛事比较。", "bb-note"));
       }

@@ -15,12 +15,22 @@ test("weighted averages include the 2024 season line exactly once", () => {
   assert.equal(formatStat("OPS", summarize("batting", season(2025)).OPS), "1.361");
 });
 
-test("a missing count or unreconciled OBP stays unavailable in affected totals", () => {
+test("on-base rates use hits, walks, hit batters and verified sacrifice flies before rounding", () => {
   const disputed = records.find(record => record.event === "Pony Shanghai 2026 Autumn U12");
   const batting = summarize("batting", [disputed]);
   assert.equal(batting.SLG, 0.5);
-  assert.equal(batting.OBP, null);
-  assert.equal(summarize("batting", records).OPS, null);
+  assert.equal(batting.OBP, 6 / 8);
+  assert.equal(batting.OPS, 1.25);
+  const latest = summarize("batting", season(2026));
+  assert.equal(latest.OBP, 56 / 100);
+  assert.equal(formatStat("OPS", latest.OPS), "1.086");
+  const career = summarize("batting", records);
+  assert.equal(career.OBP, 80 / 153);
+  assert.equal(formatStat("OPS", career.OPS), "1.006");
+  assert.equal(summarize("batting", season(2025)).HBP, 0);
+});
+
+test("unknown steals and zero-denominator rates stay distinct from recorded zeros", () => {
   assert.equal(summarize("batting", season(2025)).SB, null);
   assert.equal(formatStat("AVG", summarize("batting", season(2024)).AVG), ".000");
   assert.equal(formatStat("AVG", summarize("batting", [{ batting: { H: 0, AB: 0 } }]).AVG), "—");
