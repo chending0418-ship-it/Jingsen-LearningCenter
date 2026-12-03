@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#151618" />
+    <meta
+      name="description"
+      content="在本地旋转、拆解和装回一辆方程式赛车，逐件查看车身、悬挂、动力和空气动力结构。"
+    />
+    <title>Pitworks · RB22 赛车拆解台</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%23191a1c'/%3E%3Cpath fill='%23fa3b2c' d='M10 45 26 19h9L19 45zm15 0 16-26h13L38 45z'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="workshop.css" />
+    <script defer src="vendor/three-0.160.1.min.js"></script>
+    <script defer src="vendor/GLTFLoader.js"></script>
+    <script defer src="vendor/RGBELoader.js"></script>
+    <script defer src="rb22-data.js"></script>
+    <script defer src="studio-data.js"></script>
+    <script defer src="car.js"></script>
+    <script defer src="viewer.js"></script>
+    <script defer src="workshop.js"></script>
+  </head>
+  <body data-theme="bench">
+    <a href="#stage" class="skip">跳到赛车视图</a>
+    <header class="topbar">
+      <div class="bar-inner">
+        <div class="brand">
+          <i class="mark" aria-hidden="true"></i><b>PITWORKS</b
+          ><span>赛车结构实验室</span>
+        </div>
+        <div class="top-tools">
+          <label class="theme-wrap"
+            ><i data-icon="layers"></i><span class="sr">页面布局</span
+            ><select id="theme">
+              <option value="bench">装配工位</option>
+              <option value="exhibit">展陈视图</option>
+              <option value="drawing">工程图纸</option></select
+            ><i data-icon="down"></i
+          ></label>
+          <button id="help" class="help">
+            <i data-icon="help"></i><span>操作指南</span>
+          </button>
+        </div>
+      </div>
+    </header>
+    <main class="shell">
+      <div class="intro">
+        <div>
+          <h1>RB22 赛车拆解台</h1>
+          <p>旋转红牛 RB22，逐件查看车身、空气动力学与悬挂结构。</p>
+        </div>
+        <div class="metrics">
+          <div><strong id="total">—</strong><span>独立零件</span></div>
+          <div><strong id="systems">—</strong><span>结构系统</span></div>
+        </div>
+      </div>
+      <div class="workbench">
+        <section class="model-panel" aria-label="赛车模型">
+          <div
+            id="stage"
+            tabindex="0"
+            aria-label="交互式赛车模型，方向键旋转，加减键缩放"
+          >
+            <div class="stage-head">
+              <div class="model-title">
+                <span class="model-rule"></span>
+                <div>
+                  <b>RB22</b><small>Oracle Red Bull Racing · 2026</small>
+                </div>
+              </div>
+              <label class="camera-wrap"
+                ><i data-icon="cube"></i><span class="sr">摄像机视角</span
+                ><select id="camera">
+                  <option value="iso">立体视角</option>
+                  <option value="side">左侧视图</option>
+                  <option value="top">俯视图</option>
+                  <option value="front">正视图</option>
+                  <option value="custom" hidden>自由视角</option></select
+                ><i data-icon="down"></i
+              ></label>
+            </div>
+            <div id="graphics"></div>
+            <div id="part-label" hidden></div>
+            <div id="render-message" role="status">
+              正在载入 RB22 模型与涂装…
+            </div>
+            <div class="stage-foot">
+              <div class="orientation">
+                <svg
+                  id="axis"
+                  viewBox="0 0 64 56"
+                  width="60"
+                  height="54"
+                  aria-hidden="true"
+                ></svg
+                ><span id="mode-readout">整车装配</span>
+              </div>
+              <div class="stage-tools">
+                <button id="zoom-out" aria-label="缩小模型" title="缩小模型">
+                  <i data-icon="minus"></i></button
+                ><button id="zoom-in" aria-label="放大模型" title="放大模型">
+                  <i data-icon="plus"></i></button
+                ><button id="fit" aria-label="适配视图" title="适配视图">
+                  <i data-icon="fit"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="exploder">
+            <div class="explode-info">
+              <span class="explode-icon"><i data-icon="explode"></i></span>
+              <div>
+                <h2>整车拆解</h2>
+                <span id="separated">已拆出 0 件</span>
+              </div>
+            </div>
+            <label class="slider"
+              ><span class="sr">整车拆解进度</span
+              ><input
+                id="spread"
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                value="0"
+              /><output for="spread" id="percentage">0%</output></label
+            >
+            <button class="primary" id="explode">
+              <i data-icon="expand"></i><span>展开整车</span>
+            </button>
+          </div>
+        </section>
+        <aside class="catalog" aria-label="零件目录与详情">
+          <div class="catalog-head">
+            <h2>零件目录</h2>
+            <span id="catalog-count"></span>
+          </div>
+          <label class="search"
+            ><i data-icon="search"></i
+            ><input
+              type="search"
+              id="search"
+              placeholder="搜索名称或零件编号"
+              autocomplete="off"
+              aria-label="搜索零件名称或编号"
+          /></label>
+          <div class="filter">
+            <i data-icon="filter"></i
+            ><label class="sr" for="system">筛选结构系统</label
+            ><select id="system">
+              <option value="">全部系统</option></select
+            ><i data-icon="down"></i>
+          </div>
+          <div id="list" aria-label="零件列表"></div>
+          <section class="detail" aria-label="当前零件">
+            <div class="detail-meta">
+              <b id="part-code"></b><span id="part-category"></span
+              ><span class="state" id="state"></span>
+            </div>
+            <h3 id="part-name"></h3>
+            <p id="description"></p>
+            <div class="detail-actions">
+              <button class="part-action" id="detach">
+                <i data-icon="wrench"></i><span>拆下零件</span></button
+              ><button id="isolate" aria-pressed="false">
+                <i data-icon="focus"></i><span>单件查看</span>
+              </button>
+            </div>
+          </section>
+        </aside>
+      </div>
+      <footer>
+        <span
+          ><i data-icon="mouse"></i>拖动旋转<span class="dot">·</span
+          >滚动缩放<span class="dot">·</span>点击选件</span
+        ><span
+          >模型
+          <a href="MODEL-CREDITS.txt" target="_blank" rel="noopener"
+            >Dave Love SketchFab · CC BY 4.0</a
+          ></span
+        >
+      </footer>
+    </main>
+    <dialog id="guide">
+      <div class="dialog-head">
+        <h2>操作指南</h2>
+        <button aria-label="关闭指南" id="close-help">
+          <i data-icon="close"></i>
+        </button>
+      </div>
+      <dl>
+        <dt>旋转及缩放</dt>
+        <dd>
+          用鼠标或单指拖动赛车。滚动滚轮、双指捏合或使用画布右下角的按钮可以缩放。在画布上也可用方向键和加减键。
+        </dd>
+        <dt>逐件拆装</dt>
+        <dd>
+          点选车上的零件，或在目录搜索名称、编号。选择「拆下零件」即可移开，选择「装回零件」即可复位。「单件查看」可单独观察被外壳遮挡的部件。
+        </dd>
+        <dt>整车展开</dt>
+        <dd>
+          拖动拆解滑杆可同时改变所有零件的位置。选择「展开整车」或「装回整车」可直接切换到两个端点。
+        </dd>
+      </dl>
+      <p class="scope-note">
+        本页采用 Dave Love SketchFab 制作的 RB22
+        外观模型。车身面板按展示需要分件，拆解路径用于观察结构。DM01
+        内部、变速箱齿轮和车队装配公差未公开建模。<br /><a
+          href="https://www.redbullracing.com/int-en/cars/rb22"
+          target="_blank"
+          rel="noopener"
+          >车队实车资料</a
+        >
+        ·
+        <a href="MODEL-CREDITS.txt" target="_blank" rel="noopener"
+          >模型来源与许可</a
+        >
+      </p>
+    </dialog>
+  </body>
+</html>

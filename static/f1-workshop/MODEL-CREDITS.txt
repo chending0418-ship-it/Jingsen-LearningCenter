@@ -1,0 +1,21 @@
+2026 Redbull RB22
+Author: Dave Love SketchFab (Tyler_Dave)
+https://sketchfab.com/Tyler_Dave
+Original model URL, as recorded by the author in the GLB:
+https://sketchfab.com/3d-models/2026-redbull-rb22-0a3d24a58e0549d591a5a48c22eec383
+License: Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+Source archive:
+https://github.com/AgentiLoop/F1/blob/57a1f20f96ded888295498b85802b27ef995e6ef/models/rb22.glb
+Source GLB SHA-256: 57b628c7300dcc2f9dc2d97a84043e4a2f5f6e5e81502550d8997242fcaa84b6
+Local adaptation: expanded the compressed public mesh, separated visible wing elements, bodywork, wheel and suspension hardware, regrouped decals with moving panels, adjusted materials for the viewer, and packaged the asset for offline viewing. Part boundaries and explosion paths are for visualization. The fan model has no authenticated DM01 internal geometry. Vehicle and sponsor trademarks belong to their respective owners.
+
+Lighting: Studio Small 09, Poly Haven, CC0.
+https://polyhaven.com/a/studio_small_09
+https://polyhaven.com/license
+
+Vehicle reference: Oracle Red Bull Racing, RB22.
+https://www.redbullracing.com/int-en/cars/rb22
+
+Renderer, glTF loader and RGBE loader: Three.js r160, MIT.
+See vendor/THREE-LICENSE.txt.
