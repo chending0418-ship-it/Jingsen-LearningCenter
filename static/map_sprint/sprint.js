@@ -155,18 +155,24 @@ import {createProgress} from './progress.js';
             const section = el('section', undefined, 'topic-group');
             section.dataset.group = group;
             section.hidden = Boolean(selectedGroup && group !== selectedGroup);
-            section.append(el('h3', group));
+            let total = 0;
+            let correct = 0;
             const grid = el('div', undefined, 'topic-grid');
             for (const topic of topics.filter(t => t.group === group)) {
                 const qs = inTopic(topic.id);
                 const done = qs.filter(isDone).length;
+                total += qs.length;
+                correct += done;
                 const row = link('', topic.id);
                 row.append(el('strong', topic.title), el('span',
                     (done === qs.length ? '已完成' : done || qs.some(q => store.records.has(q.id)) ? '继续练习' : '开始练习') +
                     ' · ' + done + ' / ' + qs.length + ' 题已答对'));
                 grid.append(row);
             }
-            section.append(grid);
+            const heading = el('div', undefined, 'group-heading');
+            const percent = total ? Math.round(100 * correct / total) : 0;
+            heading.append(el('h3', group), el('span', `已答对 ${correct} / ${total} 题（${percent}%）`, 'group-progress'));
+            section.append(heading, grid);
             screen.append(section);
         }
     }
