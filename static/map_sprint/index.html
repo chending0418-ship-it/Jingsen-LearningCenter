@@ -6,7 +6,7 @@
     <title>MAP 突击 · English Learning</title>
     <link rel="stylesheet" href="/static/learning_front_theme.css">
     <link rel="stylesheet" href="../static/map_sprint/sprint.css">
-    <script defer src="../static/map_sprint/sprint.js"></script>
+    <script type="module" src="../static/map_sprint/sprint.js"></script>
 </head>
 <body class="learning-english">
     <div class="max-w-6xl">
@@ -20,7 +20,17 @@
             </div>
             <div class="english-header-actions"><span id="progress-text" hidden></span></div>
         </header>
-        <p id="save-warning" role="alert" hidden>当前浏览器无法保存进度。本次仍可继续练习。</p>
+        <section class="sync-panel" aria-label="进度同步">
+            <span id="sync-status" role="status">正在读取进度…</span>
+            <button class="sync-action" id="connect" type="button" aria-expanded="false" aria-controls="family-login" hidden>连接家庭进度</button>
+            <button class="sync-action" id="retry" type="button" hidden>重新同步</button>
+            <form id="family-login" hidden>
+                <label for="family-password">家庭学习空间口令</label>
+                <input type="password" id="family-password" autocomplete="current-password" maxlength="512" required>
+                <button type="submit" class="action bg-gray-900">连接并同步</button>
+                <span id="login-error" role="alert"></span>
+            </form>
+        </section>
         <main id="screen" aria-label="考点练习"><p role="status">正在加载题库…</p></main>
         <noscript>请启用 JavaScript 以进行练习和保存进度。</noscript>
     </div>

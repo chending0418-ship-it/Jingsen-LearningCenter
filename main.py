@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, FileResponse, RedirectResponse
 from api import english, chinese, math, admin, gallery, homepage, map_language_arts, model_settings, reading, report_history, skills, vocabulary_skills, todo
-from api import familymeeting, learning_chat, word_matching
+from api import familymeeting, learning_chat, map_sprint, word_matching
 from config import config
 from services.admin_session_service import is_admin_authenticated
 from services.model_settings_service import get_model_settings_service
@@ -67,6 +67,8 @@ app.include_router(gallery.admin_router)
 app.include_router(reading.public_router)
 app.include_router(reading.admin_router)
 app.include_router(familymeeting.router)
+app.include_router(map_sprint.router)
+app.include_router(map_sprint.router, prefix=BASE_PATH)
 app.include_router(learning_chat.router)
 app.include_router(learning_chat.router, prefix=BASE_PATH)
 

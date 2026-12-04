@@ -7,7 +7,6 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import httpx
-from urllib.parse import urlsplit
 from typing import Annotated, Literal, Optional
 from uuid import UUID, uuid4
 
@@ -60,17 +59,7 @@ class Turn(SearchSettings):
     project_id: Optional[UUID] = None
 
 
-def same_origin(request: Request, response: Response):
-    # The site has a permissive global CORS policy; this workspace is private.
-    origin = request.headers.get("origin")
-    site = request.headers.get("sec-fetch-site")
-    if (site in {"same-site", "cross-site"}
-            or (origin and site != "same-origin" and urlsplit(origin).netloc != request.headers.get("host"))):
-        raise HTTPException(403, "请从学习页面打开")
-    response.headers["Cache-Control"] = "no-store"
-
-
-router = APIRouter(prefix="/api/learning-chat", dependencies=[Depends(same_origin)])
+router = APIRouter(prefix="/api/learning-chat", dependencies=[Depends(sessions.same_origin)])
 private = APIRouter(dependencies=[Depends(sessions.require_family)])
 
 
