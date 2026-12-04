@@ -187,6 +187,17 @@ async def serve_english_portal():
     return serve_static_file("static/english.html", "English page not found")
 
 
+@app.get("/english/map-sprint")
+@app.get(f"{BASE_PATH}/english/map-sprint")
+async def serve_map_sprint():
+    return serve_static_file("static/map_sprint/index.html", "MAP sprint not found")
+
+
+map_sprint_assets = StaticFiles(directory=Path(__file__).resolve().parent / "static" / "map_sprint")
+app.mount("/static/map_sprint", map_sprint_assets, name="map-sprint-assets")
+app.mount(f"{BASE_PATH}/static/map_sprint", map_sprint_assets, name="prefixed-map-sprint-assets")
+
+
 @app.get("/english/reading/reader")
 @app.get(f"{BASE_PATH}/english/reading/reader")
 async def serve_reading_reader():
