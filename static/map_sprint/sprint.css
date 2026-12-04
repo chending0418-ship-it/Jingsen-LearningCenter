@@ -14,7 +14,9 @@ h2, h3, p { margin: 0; }
 .sprint-top select { min-height: 44px; max-width: 100%; }
 .sprint-top p, .meta { color: var(--learn-muted); font-size: .92rem; }
 .topic-group { margin: 1.65rem 0; }
-.topic-group h3 { margin: 0 0 .6rem; font-size: 1.15rem; }
+.group-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .85rem; margin-bottom: .6rem; }
+.group-heading h3 { margin: 0; font-size: 1.15rem; }
+.group-progress { color: var(--learn-muted); font-size: .94rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .topic-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1px; border: 1px solid var(--learn-line); background: var(--learn-line); }
 .topic-grid a { display: flex; flex-direction: column; justify-content: space-between; gap: .6rem; min-height: 78px; padding: .85rem 1rem; background: white; color: var(--learn-ink) !important; text-decoration: none; }
 .topic-grid a:hover { background: var(--learn-paper); }
