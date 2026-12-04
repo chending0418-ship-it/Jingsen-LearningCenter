@@ -10,6 +10,12 @@
 - 当前公网入口：`https://jingsen.cc/learningcenter/`。
 
 
+## 2026-12-04 MAP 分类进度生产发布验收
+
+- [功能 PR #86](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/86) 测试提交 `a1b2b0e0c2da728aa917d4bc5d33e1b78141c702`，GitHub 合并提交 `b8c80661ec8840f0b5d67fb895938ecfcf1b38a2`。服务器核对合并结果后执行安全发布，HEAD 与合并结果一致。
+- 发布前快照 `/www/wwwroot/learningcenter/backups/releases/20261204-213906-3007617` 含 141 项文件。37 张表结构、应用状态、环境文件及活动与归档词库核验通过，SQLite 完整性及外键正常。内外网健康检查通过，公网手机视口核对六个分类的总题数合计 275 题。
+- 本次无数据迁移。回退时通过撤回 PR 按相同备份与验收流程发布，服务器成绩继续保留。
+
 ## 2026-12-04 MAP 考点目录显示分类进度
 
 - 为方便 Jingsen 选择下一组练习，六个大分类标题旁显示已答对题数、该分类总题数和完成百分比。统计沿用逐题掌握记录，错题订正后随同步更新，多次答对同题只计一次。
