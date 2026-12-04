@@ -341,6 +341,50 @@ import {createProgress} from './progress.js';
             Number(store.records.get(a.id) || 0) - Number(store.records.get(b.id) || 0));
     }
 
+    function resetControls(nav, work, topic) {
+        const entry = el('button', '清零重练', 'sync-action reset-link');
+        entry.type = 'button';
+        const confirm = el('div', undefined, 'reset-confirm');
+        confirm.hidden = true;
+        confirm.id = 'reset-confirm';
+        entry.setAttribute('aria-controls', confirm.id);
+        entry.setAttribute('aria-expanded', 'false');
+        const message = el('p', '清空「' + topic.title + '」的答题记录和错题，从第一题重新开始？');
+        const cancel = button('取消', () => {
+            confirm.hidden = true;
+            entry.setAttribute('aria-expanded', 'false');
+            entry.focus();
+        });
+        cancel.className = 'sync-action';
+        const submit = button('确认清零', async () => {
+            submit.disabled = true;
+            cancel.disabled = true;
+            try {
+                await store.resetTopic(topic.id);
+                if (active === topic) topicPage();
+            } catch (err) {
+                error.textContent = err instanceof TypeError ? '无法连接服务器，请联网后重试。' : err.message;
+                if (!document.querySelector('#connect').hidden) {
+                    loginForm.hidden = false;
+                    connectButton.setAttribute('aria-expanded', 'true');
+                    document.querySelector('#family-password').focus();
+                }
+            } finally { submit.disabled = false; cancel.disabled = false; }
+        });
+        const error = el('p');
+        error.setAttribute('role', 'alert');
+        const actions = el('div', undefined, 'practice-links');
+        actions.append(cancel, submit);
+        confirm.append(message, actions, error);
+        entry.addEventListener('click', () => {
+            confirm.hidden = !confirm.hidden;
+            entry.setAttribute('aria-expanded', String(!confirm.hidden));
+            if (!confirm.hidden) cancel.focus();
+        });
+        nav.append(entry);
+        work.append(confirm);
+    }
+
     function topicPage(moveFocus = true) {
         const qs = inTopic(active.id);
         let replay = false;
@@ -354,7 +398,9 @@ import {createProgress} from './progress.js';
         const nav = el('div', undefined, 'practice-links');
         nav.append(link('← 返回考点目录', '', 'return'));
         if (active !== pool) nav.append(link(poolLabel(), pool.id, 'text-action pool-link'));
-        work.append(nav, heading, el('p', active.description, 'rule'),
+        work.append(nav);
+        if (active !== pool) resetControls(nav, work, active);
+        work.append(heading, el('p', active.description, 'rule'),
             count, panel);
         if (active !== pool) work.append(allQuestions(qs));
         screen.replaceChildren(work);
@@ -400,10 +446,11 @@ import {createProgress} from './progress.js';
             const response = await fetch(new URL('bank.json', assetBase));
             if (!response.ok) throw new Error('bank');
             ({topics, questions} = await response.json());
-            store = createProgress(questions, topics, () => {
+            store = createProgress(questions, topics, reset => {
                 if (!rendered) return;
                 updateTotals();
                 if (!active) { overview(); return; }
+                if (reset?.size && (active === pool || reset.has(active.id))) { topicPage(false); return; }
                 updateTopicCount();
                 const form = screen.querySelector('#question form');
                 if (!screen.querySelector('#question').dataset.replay &&

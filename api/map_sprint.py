@@ -3,6 +3,7 @@ import json
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, StringConstraints
@@ -18,8 +19,9 @@ def require_learner(request: Request):
 
 
 router = APIRouter(prefix="/api/map-sprint", dependencies=[
-    Depends(family_chat_session.same_origin), Depends(require_learner)
+    Depends(family_chat_session.same_origin)
 ])
+private = APIRouter(dependencies=[Depends(require_learner)])
 STATE_KEY = "map_sprint_jingsen_v1"
 Attempt = Annotated[str, StringConstraints(pattern=r"^(correct|[1-9][0-9]{0,12})$")]
 
@@ -36,7 +38,15 @@ class Review(TimedEvent):
     wrong: bool = Field(strict=True)
 
 
+Round = Annotated[str, StringConstraints(pattern=r"^(|[0-9a-f]{32})$")]
+
+
+class ResetRequest(BaseModel):
+    round: Round
+
+
 class Progress(BaseModel):
+    rounds: dict[str, Round] = Field(default_factory=dict)
     records: dict[str, Attempt] = Field(default_factory=dict)
     reviews: dict[str, Review] = Field(default_factory=dict)
     lastTopic: LastTopic | None = None
@@ -45,7 +55,7 @@ class Progress(BaseModel):
 @lru_cache(maxsize=1)
 def bank_ids():
     bank = json.loads((Path(__file__).resolve().parents[1] / "static/map_sprint/bank.json").read_text("utf-8"))
-    return {q["id"] for q in bank["questions"]}, {t["id"] for t in bank["topics"]}
+    return {q["id"]: q["topic"] for q in bank["questions"]}, {t["id"] for t in bank["topics"]}
 
 
 def read_state(connection):
@@ -53,39 +63,89 @@ def read_state(connection):
     return json.loads(row["value"]) if row else {"records": {}, "reviews": {}, "lastTopic": None}
 
 
-@router.get("/progress")
+def write_state(db, state):
+    db.execute("""INSERT INTO app_state(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP)
+                  ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at""",
+               (STATE_KEY, json.dumps(state, separators=(",", ":"))))
+
+
+def reset_topics(db, state, topic_ids):
+    questions, _ = bank_ids()
+    for question, topic in questions.items():
+        if topic in topic_ids:
+            state["records"].pop(question, None)
+            state["reviews"].pop(question, None)
+    if state["lastTopic"] and state["lastTopic"]["id"] in topic_ids:
+        state["lastTopic"] = None
+    rounds = state.setdefault("rounds", {})
+    for topic in topic_ids:
+        rounds[topic] = uuid4().hex
+    write_state(db, state)
+
+
+@router.get("/rounds")
+def practice_rounds():
+    # Guest practice also needs the current round before it can later be imported.
+    # These opaque values expose no answers, counts, timestamps or credentials.
+    with database_for_data_root().read() as db:
+        return {"rounds": read_state(db).get("rounds", {})}
+
+
+@private.post("/topics/{topic}/reset")
+def reset_topic(topic: str, body: ResetRequest):
+    if topic not in bank_ids()[1]:
+        raise HTTPException(404, "找不到这个考点")
+    with database_for_data_root().transaction() as db:
+        state = read_state(db)
+        if state.get("rounds", {}).get(topic, "") != body.round:
+            raise HTTPException(409, "这个考点已在其他设备清零，请查看最新进度")
+        reset_topics(db, state, {topic})
+    return {"ok": True}
+
+
+@private.get("/progress")
 def progress():
     with database_for_data_root().read() as db:
         return read_state(db)
 
 
-@router.post("/progress")
+@private.post("/progress")
 def merge_progress(body: Progress):
     questions, topics = bank_ids()
-    if ((body.records.keys() | body.reviews.keys()) - questions
+    if ((body.records.keys() | body.reviews.keys()) - questions.keys()
             or (body.lastTopic and body.lastTopic.id not in topics | {"mistakes"})):
         raise HTTPException(422, "进度包含未知题目或考点")
 
     with database_for_data_root().transaction() as db:
         state = read_state(db)
+        rounds = state.get("rounds", {})
+
+        def current(topic):
+            return body.rounds.get(topic, "") == rounds.get(topic, "")
+
         changed = False
         for question, value in body.records.items():
+            if not current(questions[question]):
+                continue
             old = state["records"].get(question)
             if old != "correct" and (value == "correct" or int(value) > int(old or 0)):
                 state["records"][question] = value
                 changed = True
         # Mastery is permanent. A later mistake can reopen an already mastered question.
         for question, review in body.reviews.items():
+            if not current(questions[question]):
+                continue
             previous = state["reviews"].get(question)
             if not previous or (review.at, not review.wrong) > (previous["at"], not previous["wrong"]):
                 state["reviews"][question] = review.model_dump()
                 changed = True
         last = state["lastTopic"]
-        if body.lastTopic and (not last or (body.lastTopic.at, body.lastTopic.id) > (last["at"], last["id"])):
+        if body.lastTopic and current(body.lastTopic.id) and (not last or (body.lastTopic.at, body.lastTopic.id) > (last["at"], last["id"])):
             state["lastTopic"] = body.lastTopic.model_dump()
             changed = True
         if changed:
-            db.execute("""INSERT INTO app_state(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP)
-                          ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at""",
-                       (STATE_KEY, json.dumps(state, separators=(",", ":"))))
+            write_state(db, state)
     return state
+
+
+router.include_router(private)
