@@ -78,3 +78,7 @@ summary { color: var(--learn-blue); min-height: 44px; padding: .55rem 0; font-we
     .learning-english:has(.work) > .max-w-6xl { padding-inline: 12px; }
     .work .option-btn { padding: .6em; }
 }
+
+.reset-link { margin-inline-start: auto; }
+.reset-confirm { margin: .5rem 0 1rem; padding: 1rem; border: 1px solid var(--learn-line); }
+.reset-confirm .practice-links { margin-top: .5rem; }

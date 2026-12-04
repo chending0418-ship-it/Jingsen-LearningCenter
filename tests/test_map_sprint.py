@@ -71,3 +71,33 @@ def test_shared_progress_merges_concurrent_and_replayed_answers(tmp_path, monkey
         state = laptop.post(url, json=new).json()
         assert state["reviews"]["p1-01"] == reopened
         assert state["records"]["p1-01"] == "correct"
+
+
+def test_topic_reset_rejects_old_rounds_and_preserves_other_topics(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from config import config
+    from main import app
+
+    monkeypatch.setenv("SQLITE_DATABASE_PATH", str(tmp_path / "reset.sqlite3"))
+    monkeypatch.setattr(config, "FAMILY_CHAT_PASSWORD", "map-test-family")
+    api = "/learningcenter/api/map-sprint"
+    first = BANK["questions"][0]
+    other = next(q for q in BANK["questions"] if q["topic"] != first["topic"])
+    reset = api + "/topics/" + first["topic"] + "/reset"
+    with TestClient(app, base_url="https://testserver") as client:
+        assert client.post(reset, json={"round": ""}).status_code == 401
+        assert client.post("/learningcenter/api/learning-chat/login", json={"password": "map-test-family"}).is_success
+        stale = {"records": {first["id"]: "correct", other["id"]: "correct"},
+                 "reviews": {first["id"]: {"at": 100, "wrong": True}}, "lastTopic": {"id": first["topic"], "at": 100}}
+        assert client.post(api + "/progress", json=stale).is_success
+        assert client.post(reset, json={"round": ""}, headers={"sec-fetch-site": "cross-site"}).status_code == 403
+        assert client.post(reset, json={"round": ""}).is_success
+        after = client.post(api + "/progress", json=stale).json()
+        assert after["records"] == {other["id"]: "correct"} and not after["reviews"] and not after["lastTopic"]
+        assert set(after["rounds"]) == {first["topic"]}
+        assert client.post(reset, json={"round": ""}).status_code == 409
+        fresh = {"records": {first["id"]: "correct"}, "rounds": after["rounds"]}
+        assert client.post(api + "/progress", json=fresh).json()["records"] == stale["records"]
+        client.cookies.clear()
+        assert client.get(api + "/rounds").json() == {"rounds": after["rounds"]}
+        assert client.get(api + "/progress").status_code == 401
