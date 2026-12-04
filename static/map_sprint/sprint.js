@@ -1,11 +1,13 @@
+import {createProgress} from './progress.js';
+
 (() => {
-    'use strict';
 
     const assetBase = new URL('../static/map_sprint/', document.baseURI);
     const screen = document.querySelector('#screen');
     const progress = document.querySelector('#progress-text');
-    const prefix = 'jingsen.map-sprint.v1.';
-    const records = new Map();
+    let store;
+    let rendered = false;
+    const pool = {id: 'mistakes', title: '错题池', description: '集中练习答错的题目，答对后移出错题池。'};
     const sourceNames = {
         p1: '练习卷一', p2: '练习卷二', l12: '第一、二讲',
         'l12-hw': '第一、二讲 · 学以致用', l34: '第三、四讲', l5: '第五讲', l6: '第六讲'
@@ -56,31 +58,59 @@
         return name + ' · 第 ' + q.n + ' 题 · 第 ' + pages + ' 页';
     }
 
-    function loadProgress() {
-        for (const q of questions) {
-            try {
-                const value = localStorage.getItem(prefix + q.id);
-                if (value !== null) records.set(q.id, value);
-            } catch {
-                document.querySelector('#save-warning').hidden = false;
-                break;
-            }
+    const isDone = q => store.records.get(q.id) === 'correct';
+    const isWrong = q => store.reviews.get(q.id)?.wrong === true;
+    const wrongQuestions = () => questions.filter(isWrong).sort((a, b) =>
+        store.reviews.get(a.id).at - store.reviews.get(b.id).at);
+    const poolLabel = () => '错题池（' + questions.filter(isWrong).length + '）';
+
+    function showSync(status, localAvailable) {
+        const messages = {
+            synced: '进度已同步到服务器',
+            syncing: '正在同步进度…',
+            locked: localAvailable ? '进度保存在本机，连接后可跨设备续练。' : '连接家庭进度后可保存本次练习。',
+            offline: localAvailable ? '暂时连不上服务器，进度已保存在本机，将自动重试。' : '进度尚未保存，请保持页面打开并重新同步。'
+        };
+        document.querySelector('#sync-status').textContent = messages[status];
+        document.querySelector('#connect').hidden = status !== 'locked';
+        document.querySelector('#retry').hidden = status !== 'offline';
+        if (status === 'synced') {
+            document.querySelector('#family-login').hidden = true;
+            document.querySelector('#connect').setAttribute('aria-expanded', 'false');
         }
     }
 
-    function save(id, correct) {
-        if (records.get(id) === 'correct') return;
-        const value = correct ? 'correct' : String(Date.now());
-        records.set(id, value);
+    const loginForm = document.querySelector('#family-login');
+    const connectButton = document.querySelector('#connect');
+    connectButton.addEventListener('click', () => {
+        loginForm.hidden = !loginForm.hidden;
+        connectButton.setAttribute('aria-expanded', String(!loginForm.hidden));
+        if (!loginForm.hidden) document.querySelector('#family-password').focus();
+    });
+    document.querySelector('#retry').addEventListener('click', () => store.sync(true));
+    loginForm.addEventListener('submit', async e => {
+        e.preventDefault();
+        const field = document.querySelector('#family-password');
+        const error = document.querySelector('#login-error');
+        const submit = loginForm.querySelector('button');
+        submit.disabled = true;
+        error.textContent = '';
         try {
-            if (localStorage.getItem(prefix + id) === 'correct') records.set(id, 'correct');
-            else localStorage.setItem(prefix + id, value);
-        } catch {
-            document.querySelector('#save-warning').hidden = false;
-        }
-    }
+            const response = await fetch(new URL('../api/learning-chat/login', document.baseURI), {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({password: field.value})
+            });
+            if (!response.ok) {
+                const body = await response.json();
+                throw new Error(typeof body.detail === 'string' ? body.detail : '连接失败，请重试。');
+            }
+            field.value = '';
+            await store.sync(true);
+        } catch (err) {
+            error.textContent = err instanceof TypeError ? '无法连接服务器，请检查网络。' : err.message;
+        } finally { submit.disabled = false; }
+    });
 
-    const isDone = q => records.get(q.id) === 'correct';
     const inTopic = id => questions.filter(q => q.topic === id);
 
     function updateTotals() {
@@ -98,7 +128,12 @@
     function overview() {
         const head = el('div', undefined, 'sprint-top');
         head.append(el('h2', '选择考点'), el('p', questions.filter(isDone).length + ' / ' +
-            questions.length + ' 题已答对 · 进度保存在当前浏览器'));
+            questions.length + ' 题已答对'));
+        const shortcuts = el('div', undefined, 'practice-links');
+        shortcuts.append(link(poolLabel(), pool.id, 'text-action'));
+        const last = topics.find(t => t.id === store.lastTopic && inTopic(t.id).some(q => !isDone(q)))
+            || topics.find(t => inTopic(t.id).some(q => store.records.has(q.id)) && inTopic(t.id).some(q => !isDone(q)));
+        if (last && !(store.lastTopic === pool.id && questions.some(isWrong))) shortcuts.append(link('继续练习 · ' + last.title, last.id, 'text-action'));
         const groups = [...new Set(topics.map(topic => topic.group))];
         const filter = el('select');
         filter.setAttribute('aria-label', '按考点分类筛选');
@@ -115,7 +150,7 @@
             }
         });
         head.append(filter);
-        screen.replaceChildren(head);
+        screen.replaceChildren(head, shortcuts);
         for (const group of groups) {
             const section = el('section', undefined, 'topic-group');
             section.dataset.group = group;
@@ -127,7 +162,7 @@
                 const done = qs.filter(isDone).length;
                 const row = link('', topic.id);
                 row.append(el('strong', topic.title), el('span',
-                    (done === qs.length ? '已完成' : done || qs.some(q => records.has(q.id)) ? '继续练习' : '开始练习') +
+                    (done === qs.length ? '已完成' : done || qs.some(q => store.records.has(q.id)) ? '继续练习' : '开始练习') +
                     ' · ' + done + ' / ' + qs.length + ' 题已答对'));
                 grid.append(row);
             }
@@ -224,6 +259,8 @@
     function practice(q, panel, onNext) {
         const form = el('form');
         const title = el('h3', source(q));
+        form.dataset.question = q.id;
+        if (active === pool) form.append(el('p', topics.find(t => t.id === q.topic).title, 'meta'));
         form.append(title, content(q.prompt));
         if (q.id.startsWith('l')) form.append(original(q));
         const groups = q.fields.map(inputGroup);
@@ -237,6 +274,7 @@
         const next = button('继续', onNext);
         next.hidden = true;
         form.addEventListener('input', () => {
+            form.dataset.started = 'yes';
             for (const g of groups) {
                 if (g.f.answer?.length > 1) {
                     const full = selection(g).length >= g.f.answer.length;
@@ -249,7 +287,7 @@
             event.preventDefault();
             if (submit.disabled) return;
             const correct = groups.every(correctGroup);
-            save(q.id, correct);
+            store.answer(q.id, correct, active.id);
             if (!correct) queue.push(q);
             for (const group of groups) {
                 group.fieldset.disabled = true;
@@ -260,7 +298,7 @@
                     else if (input.checked) input.parentNode.classList.add('wrong');
                 });
             }
-            feedback.append(el('strong', correct ? '答对了' : '这道题稍后再练'));
+            feedback.append(el('strong', correct ? (active === pool ? '答对了，已移出错题池' : '答对了') : '已加入错题池，稍后再练'));
             const keys = groups.map(({f}) => f.text || f.answer.map(n =>
                 '(' + n + ') ' + f.choices[n - 1].replace(/<\/?u>/g, '')).join(' / '));
             feedback.append(el('p', '参考答案：' + keys.join('；')), el('p', q.explanation));
@@ -281,46 +319,71 @@
 
     function updateTopicCount() {
         if (!active) return;
+        const shortcut = screen.querySelector('.pool-link');
+        if (shortcut) shortcut.textContent = poolLabel();
+        if (active === pool) {
+            document.querySelector('#topic-count').textContent = '待复练 ' + questions.filter(isWrong).length + ' 题';
+            return;
+        }
         const qs = inTopic(active.id);
         document.querySelector('#topic-count').textContent = qs.filter(isDone).length + ' / ' + qs.length + ' 题已答对';
     }
 
-    function topicPage() {
+    function pendingQuestions() {
+        if (active === pool) return wrongQuestions();
+        return inTopic(active.id).filter(q => !isDone(q)).sort((a, b) =>
+            Number(store.records.get(a.id) || 0) - Number(store.records.get(b.id) || 0));
+    }
+
+    function topicPage(moveFocus = true) {
         const qs = inTopic(active.id);
-        queue = qs.filter(q => !isDone(q)).sort((a, b) =>
-            Number(records.get(a.id) || 0) - Number(records.get(b.id) || 0));
+        let replay = false;
+        queue = pendingQuestions();
         const work = el('section', undefined, 'work');
         const count = el('p', undefined, 'meta');
         count.id = 'topic-count';
         const heading = el('h2', active.title);
         const panel = el('div', undefined, 'glass-card');
         panel.id = 'question';
-        work.append(link('← 返回考点目录', '', 'return'), heading, el('p', active.description, 'rule'),
-            count, panel, allQuestions(qs));
+        const nav = el('div', undefined, 'practice-links');
+        nav.append(link('← 返回考点目录', '', 'return'));
+        if (active !== pool) nav.append(link(poolLabel(), pool.id, 'text-action pool-link'));
+        work.append(nav, heading, el('p', active.description, 'rule'),
+            count, panel);
+        if (active !== pool) work.append(allQuestions(qs));
         screen.replaceChildren(work);
         updateTopicCount();
 
         function advance(moveFocus = true) {
+            if (!replay) queue = pendingQuestions();
             const q = queue.shift();
             let title;
             if (q) {
                 title = practice(q, panel, advance);
+            } else if (active === pool) {
+                title = el('h3', '当前没有待复练的错题');
+                panel.replaceChildren(title, link('返回考点目录', '', 'text-action'));
             } else {
                 title = el('h3', '这个考点已完成');
                 const actions = el('div', undefined, 'actions');
                 const nextTopic = topics.find(t => t.id !== active.id && inTopic(t.id).some(item => !isDone(item)));
                 if (nextTopic) actions.append(link('练习下一个考点 →', nextTopic.id, 'text-action'));
-                actions.append(button('再练一遍', () => { queue = qs.slice(); advance(); }));
+                actions.append(button('再练一遍', () => {
+                    replay = true;
+                    panel.dataset.replay = 'yes';
+                    queue = qs.slice();
+                    advance();
+                }));
                 panel.replaceChildren(title, el('p', '已答对本考点全部 ' + qs.length + ' 道题。'), actions);
             }
             if (moveFocus) focusTitle(title);
         }
         advance(false);
-        focusTitle(heading);
+        if (moveFocus) focusTitle(heading);
     }
 
     function route() {
-        active = topics.find(t => t.id === location.hash.slice(1));
+        active = location.hash === '#mistakes' ? pool : topics.find(t => t.id === location.hash.slice(1));
         updateTotals();
         if (active) topicPage();
         else overview();
@@ -331,26 +394,28 @@
             const response = await fetch(new URL('bank.json', assetBase));
             if (!response.ok) throw new Error('bank');
             ({topics, questions} = await response.json());
-            loadProgress();
+            store = createProgress(questions, topics, () => {
+                if (!rendered) return;
+                updateTotals();
+                if (!active) { overview(); return; }
+                updateTopicCount();
+                const form = screen.querySelector('#question form');
+                if (!screen.querySelector('#question').dataset.replay &&
+                    (!form || (!form.dataset.started && pendingQuestions()[0]?.id !== form.dataset.question))) topicPage(false);
+            }, showSync);
+            await store.sync();
             route();
+            rendered = true;
         } catch {
             screen.replaceChildren(el('p', '题库加载失败，请检查网络后重试。'), button('重新加载', load));
         }
     }
 
     window.addEventListener('hashchange', () => {
-        if (!topics.length) return;
+        if (!rendered) return;
         route();
+        if (active) store.selectTopic(active.id);
         if (!active) focusTitle(screen.querySelector('h2'));
-    });
-    window.addEventListener('storage', event => {
-        if (!event.key?.startsWith(prefix)) return;
-        const id = event.key.slice(prefix.length);
-        if (event.newValue === null) records.delete(id);
-        else records.set(id, event.newValue);
-        updateTotals();
-        if (active) updateTopicCount();
-        else overview();
     });
     load();
 })();

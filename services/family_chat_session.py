@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import secrets
 import time
+from urllib.parse import urlsplit
 
 from fastapi import HTTPException, Request, Response
 
@@ -58,3 +59,13 @@ def logout(request: Request, response: Response):
     with database_for_data_root().transaction() as db:
         db.execute("DELETE FROM chat_sessions WHERE digest=?", (digest(request.cookies.get(COOKIE, "")),))
     response.delete_cookie(COOKIE, samesite="strict")
+
+
+def same_origin(request: Request, response: Response):
+    # The site has a permissive global CORS policy; this workspace is private.
+    origin = request.headers.get("origin")
+    site = request.headers.get("sec-fetch-site")
+    if (site in {"same-site", "cross-site"}
+            or (origin and site != "same-origin" and urlsplit(origin).netloc != request.headers.get("host"))):
+        raise HTTPException(403, "请从学习页面打开")
+    response.headers["Cache-Control"] = "no-store"

@@ -38,3 +38,36 @@ def test_each_part_of_every_source_question_can_be_graded():
                 assert len(answer) == len(field["answer"]) > 0
                 assert answer == sorted(set(answer))
                 assert all(1 <= n <= len(field["choices"]) for n in answer)
+
+
+def test_shared_progress_merges_concurrent_and_replayed_answers(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from fastapi.testclient import TestClient
+    from config import config
+    from main import app
+
+    monkeypatch.setenv("SQLITE_DATABASE_PATH", str(tmp_path / "practice.sqlite3"))
+    monkeypatch.setattr(config, "FAMILY_CHAT_PASSWORD", "map-test-family")
+    url = "/learningcenter/api/map-sprint/progress"
+    with TestClient(app, base_url="https://testserver") as phone, TestClient(app, base_url="https://testserver") as laptop:
+        for client in (phone, laptop):
+            assert client.get(url).status_code == 401
+            assert client.post(url, json={}).status_code == 401
+            assert client.post("/learningcenter/api/learning-chat/login", json={"password": "map-test-family"}).is_success
+        assert phone.get(url, headers={"sec-fetch-site": "cross-site"}).status_code == 403
+        assert phone.post(url, json={"records": {"other": "correct"}}).status_code == 422
+        assert phone.post(url, json={"records": {"p1-01": "oops"}}).status_code == 422
+        old = {"records": {"p1-01": "100"}, "reviews": {"p1-01": {"at": 100, "wrong": True}},
+               "lastTopic": {"at": 100, "id": "spell"}}
+        new = {"records": {"p1-01": "correct", "p1-02": "correct"},
+               "reviews": {"p1-01": {"at": 200, "wrong": False}}, "lastTopic": {"at": 200, "id": "mistakes"}}
+        with ThreadPoolExecutor(2) as pool:
+            uploads = [pool.submit(client.post, url, json=payload) for client, payload in ((phone, old), (laptop, new))]
+            assert all(f.result().is_success for f in uploads)
+        assert phone.post(url, json=old).json() == new
+        assert laptop.get("/api/map-sprint/progress").json() == new
+        reopened = {"at": 300, "wrong": True}
+        phone.post(url, json={"reviews": {"p1-01": reopened}})
+        state = laptop.post(url, json=new).json()
+        assert state["reviews"]["p1-01"] == reopened
+        assert state["records"]["p1-01"] == "correct"
