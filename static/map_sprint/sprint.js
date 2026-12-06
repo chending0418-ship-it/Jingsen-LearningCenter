@@ -1,3 +1,4 @@
+import {el, marked, content, inputGroup, selection, limitChoices, isAnswered, responseIsCorrect} from './question.js';
 import {createProgress} from './progress.js';
 
 (() => {
@@ -19,13 +20,6 @@ import {createProgress} from './progress.js';
     let selectedGroup = "";
     let queue = [];
 
-    function el(tag, text, className) {
-        const node = document.createElement(tag);
-        if (text !== undefined) node.textContent = text;
-        if (className) node.className = className;
-        return node;
-    }
-
     function link(text, hash, className) {
         const anchor = el('a', text, className);
         anchor.href = '#' + hash;
@@ -37,20 +31,6 @@ import {createProgress} from './progress.js';
         btn.type = 'button';
         btn.addEventListener('click', onClick);
         return btn;
-    }
-
-    function marked(node, text) {
-        for (const part of text.split(/(<u>[^<>]*<\/u>)/g)) {
-            node.append(part.startsWith('<u>') ? el('u', part.slice(3, -4)) : part);
-        }
-        return node;
-    }
-
-    function content(text) {
-        const box = el('div', undefined, 'prompt');
-        box.lang = 'en';
-        for (const paragraph of text.split(/\n\n+/)) box.append(marked(el('p'), paragraph));
-        return box;
     }
 
     function sourceLabel(q) {
@@ -226,48 +206,8 @@ import {createProgress} from './progress.js';
         return details;
     }
 
-    function inputGroup(f, index) {
-        const fieldset = el('fieldset');
-        const multi = f.answer?.length > 1;
-        fieldset.append(el('legend', f.label || (multi ? '选择 ' + f.answer.length + ' 项' : '选择一项')));
-        const inputs = [];
-        if (f.text) {
-            const input = el('input', undefined, 'text-entry');
-            input.type = 'text';
-            input.autocapitalize = 'none';
-            input.spellcheck = false;
-            input.autocomplete = 'off';
-            input.setAttribute('aria-label', f.label);
-            fieldset.append(input);
-            inputs.push(input);
-        } else {
-            f.choices.forEach((choice, i) => {
-                const label = el('label', undefined, 'option-btn');
-                const input = el('input');
-                input.type = multi ? 'checkbox' : 'radio';
-                input.name = 'field-' + index;
-                input.value = String(i + 1);
-                const text = marked(el('span', undefined, 'option-text'), (i + 1) + '. ' + choice);
-                text.lang = 'en';
-                label.append(input, text);
-                inputs.push(input);
-                fieldset.append(label);
-            });
-        }
-        return {f, fieldset, inputs};
-    }
-
-    function selection(group) {
-        if (group.f.text) return group.inputs[0].value.trim().toLowerCase();
-        return group.inputs.filter(input => input.checked).map(input => Number(input.value));
-    }
-
     function correctGroup(group) {
-        const {f} = group;
-        const response = selection(group);
-        if (f.text) return response === f.text.toLowerCase();
-        return [f.answer, ...(f.alternatives || [])].some(key =>
-            key.length === response.length && key.every((n, i) => n === response[i]));
+        return responseIsCorrect(group.f, selection(group));
     }
 
     function practice(q, panel, onNext) {
@@ -289,13 +229,8 @@ import {createProgress} from './progress.js';
         next.hidden = true;
         form.addEventListener('input', () => {
             form.dataset.started = 'yes';
-            for (const g of groups) {
-                if (g.f.answer?.length > 1) {
-                    const full = selection(g).length >= g.f.answer.length;
-                    for (const input of g.inputs) input.disabled = full && !input.checked;
-                }
-            }
-            submit.disabled = !groups.every(g => g.f.text ? !!selection(g) : selection(g).length === g.f.answer.length);
+            groups.forEach(limitChoices);
+            submit.disabled = !groups.every(g => isAnswered(g.f, selection(g)));
         });
         form.addEventListener('submit', event => {
             event.preventDefault();

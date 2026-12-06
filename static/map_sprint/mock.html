@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>MAP 模拟考试 · English Learning</title>
+    <link rel="preload" href="../static/map_sprint/bank.json" as="fetch" crossorigin="anonymous">
+    <link rel="modulepreload" href="../static/map_sprint/question.js">
+    <link rel="modulepreload" href="../static/map_sprint/paper.js">
+    <link rel="stylesheet" href="/static/learning_front_theme.css">
+    <link rel="stylesheet" href="../static/map_sprint/sprint.css?v=20261207">
+    <script type="module" src="../static/map_sprint/mock.js"></script>
+</head>
+<body class="learning-english">
+    <div class="max-w-6xl">
+        <nav class="english-nav" aria-label="学习导航"><a href="map-sprint">← MAP 突击</a></nav>
+        <header class="english-header">
+            <div class="english-heading">
+                <h1>MAP 模拟考试</h1>
+                <p>43 道题，每题 7 分，满分 301 分。</p>
+            </div>
+        </header>
+        <main id="screen" class="work" aria-label="模拟考试"><p role="status">正在加载题库…</p></main>
+        <p id="save-warning" role="status" hidden>浏览器无法保存进度，请保持当前页面打开。</p>
+        <noscript>请启用 JavaScript 以生成试卷和计分。</noscript>
+    </div>
+</body>
+</html>
