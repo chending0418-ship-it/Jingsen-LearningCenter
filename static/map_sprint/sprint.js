@@ -171,6 +171,7 @@ import {createProgress} from './progress.js';
                 total += qs.length;
                 correct += done;
                 const row = link('', topic.id);
+                row.classList.toggle('is-complete', done === qs.length);
                 row.append(el('strong', topic.title), el('span',
                     (done === qs.length ? '已完成' : done || qs.some(q => store.records.has(q.id)) ? '继续练习' : '开始练习') +
                     ' · ' + done + ' / ' + qs.length + ' 题已答对'));
