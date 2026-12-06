@@ -1,4 +1,5 @@
 import {el, marked, content, inputGroup, selection, limitChoices, isAnswered, responseIsCorrect} from './question.js';
+import {createAtlas} from './atlas.js?v=20261207';
 import {createProgress} from './progress.js';
 
 (() => {
@@ -17,7 +18,8 @@ import {createProgress} from './progress.js';
     let topics = [];
     let questions = [];
     let active;
-    let selectedGroup = "";
+    const atlasScreen = document.querySelector('#atlas-screen');
+    const renderAtlas = createAtlas();
     let queue = [];
 
     function link(text, hash, className) {
@@ -58,6 +60,8 @@ import {createProgress} from './progress.js';
             locked: localAvailable ? '进度保存在本机，连接后可跨设备续练。' : '连接家庭进度后可保存本次练习。',
             offline: localAvailable ? '暂时连不上服务器，进度已保存在本机，将自动重试。' : '进度尚未保存，请保持页面打开并重新同步。'
         };
+        const labels = {synced: '进度已同步', syncing: '正在同步', locked: '连接家庭进度', offline: '同步待重试'};
+        document.querySelector('#sync-label').textContent = labels[status];
         document.querySelector('#sync-status').textContent = messages[status];
         document.querySelector('#connect').hidden = status !== 'locked';
         document.querySelector('#retry').hidden = status !== 'offline';
@@ -69,6 +73,16 @@ import {createProgress} from './progress.js';
 
     const loginForm = document.querySelector('#family-login');
     const connectButton = document.querySelector('#connect');
+    const syncDetails = document.querySelector('#sync-details');
+    document.addEventListener('pointerdown', event => {
+        if (syncDetails.open && !syncDetails.contains(event.target)) syncDetails.open = false;
+    });
+    syncDetails.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+            syncDetails.open = false;
+            syncDetails.querySelector('summary').focus();
+        }
+    });
     connectButton.addEventListener('click', () => {
         loginForm.hidden = !loginForm.hidden;
         connectButton.setAttribute('aria-expanded', String(!loginForm.hidden));
@@ -93,6 +107,10 @@ import {createProgress} from './progress.js';
             }
             field.value = '';
             await store.sync(true);
+            if (loginForm.hidden) {
+                syncDetails.open = false;
+                syncDetails.querySelector('summary').focus();
+            }
         } catch (err) {
             error.textContent = err instanceof TypeError ? '无法连接服务器，请检查网络。' : err.message;
         } finally { submit.disabled = false; }
@@ -113,56 +131,22 @@ import {createProgress} from './progress.js';
     }
 
     function overview() {
-        const head = el('div', undefined, 'sprint-top');
-        head.append(el('h2', '选择考点'), el('p', questions.filter(isDone).length + ' / ' +
-            questions.length + ' 题已答对'));
-        const shortcuts = el('div', undefined, 'practice-links');
-        shortcuts.append(link(poolLabel(), pool.id, 'text-action'));
-        const last = topics.find(t => t.id === store.lastTopic && inTopic(t.id).some(q => !isDone(q)))
-            || topics.find(t => inTopic(t.id).some(q => store.records.has(q.id)) && inTopic(t.id).some(q => !isDone(q)));
-        if (last && !(store.lastTopic === pool.id && questions.some(isWrong))) shortcuts.append(link('继续练习 · ' + last.title, last.id, 'text-action'));
-        const groups = [...new Set(topics.map(topic => topic.group))];
-        const filter = el('select');
-        filter.setAttribute('aria-label', '按考点分类筛选');
-        for (const group of ['', ...groups]) {
-            const option = el('option', group || '全部分类');
-            option.value = group;
-            filter.append(option);
-        }
-        filter.value = selectedGroup;
-        filter.addEventListener('change', () => {
-            selectedGroup = filter.value;
-            for (const section of screen.querySelectorAll('.topic-group')) {
-                section.hidden = Boolean(selectedGroup && section.dataset.group !== selectedGroup);
-            }
+        const rows = topics.map(topic => {
+            const qs = inTopic(topic.id);
+            const done = qs.filter(isDone).length;
+            return {...topic, done, total: qs.length, complete: qs.length > 0 && done === qs.length,
+                started: qs.some(q => store.records.has(q.id))};
         });
-        head.append(filter);
-        screen.replaceChildren(head, shortcuts);
-        for (const group of groups) {
-            const section = el('section', undefined, 'topic-group');
-            section.dataset.group = group;
-            section.hidden = Boolean(selectedGroup && group !== selectedGroup);
-            let total = 0;
-            let correct = 0;
-            const grid = el('div', undefined, 'topic-grid');
-            for (const topic of topics.filter(t => t.group === group)) {
-                const qs = inTopic(topic.id);
-                const done = qs.filter(isDone).length;
-                total += qs.length;
-                correct += done;
-                const row = link('', topic.id);
-                row.classList.toggle('is-complete', done === qs.length);
-                row.append(el('strong', topic.title), el('span',
-                    (done === qs.length ? '已完成' : done || qs.some(q => store.records.has(q.id)) ? '继续练习' : '开始练习') +
-                    ' · ' + done + ' / ' + qs.length + ' 题已答对'));
-                grid.append(row);
-            }
-            const heading = el('div', undefined, 'group-heading');
-            const percent = total ? Math.round(100 * correct / total) : 0;
-            heading.append(el('h3', group), el('span', `已答对 ${correct} / ${total} 题（${percent}%）`, 'group-progress'));
-            section.append(heading, grid);
-            screen.append(section);
-        }
+        const wrongCount = questions.filter(isWrong).length;
+        const last = rows.find(t => t.id === store.lastTopic);
+        const next = rows.find(t => t.started && !t.complete) || rows.find(t => !t.complete);
+        const resume = store.lastTopic === pool.id && wrongCount ? pool :
+            (last && !last.complete ? last : next || last || rows[0]);
+        let resumeLabel = '开始练习';
+        if (resume === pool || (last === resume && !resume.complete) || (resume.started && !resume.complete)) resumeLabel = '继续上次练习';
+        else if (resume.complete) resumeLabel = '回顾已完成考点';
+        else if (store.records.size) resumeLabel = '练习下一个考点';
+        renderAtlas({topics: rows, lastTopic: store.lastTopic, wrongCount, resume, resumeLabel});
     }
 
     function original(q) {
@@ -308,6 +292,7 @@ import {createProgress} from './progress.js';
             } catch (err) {
                 error.textContent = err instanceof TypeError ? '无法连接服务器，请联网后重试。' : err.message;
                 if (!document.querySelector('#connect').hidden) {
+                    syncDetails.open = true;
                     loginForm.hidden = false;
                     connectButton.setAttribute('aria-expanded', 'true');
                     document.querySelector('#family-password').focus();
@@ -379,6 +364,10 @@ import {createProgress} from './progress.js';
 
     function route() {
         active = location.hash === '#mistakes' ? pool : topics.find(t => t.id === location.hash.slice(1));
+        atlasScreen.hidden = Boolean(active);
+        document.querySelector('#practice-shell').hidden = !active;
+        document.querySelector('#practice-header').hidden = !active;
+        document.querySelector('#practice-theme').media = active ? 'all' : 'print';
         updateTotals();
         if (active) topicPage();
         else overview();
@@ -411,7 +400,7 @@ import {createProgress} from './progress.js';
         if (!rendered) return;
         route();
         if (active) store.selectTopic(active.id);
-        if (!active) focusTitle(screen.querySelector('h2'));
+        if (!active) focusTitle(document.querySelector('#page-title'));
     });
     load();
 })();

@@ -3,40 +3,115 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#1646d8">
     <title>MAP 突击 · English Learning</title>
     <link rel="preload" href="../static/map_sprint/bank.json" as="fetch" crossorigin="anonymous">
     <link rel="modulepreload" href="../static/map_sprint/question.js">
     <link rel="modulepreload" href="../static/map_sprint/progress.js">
-    <link rel="stylesheet" href="/static/learning_front_theme.css">
+    <link rel="modulepreload" href="../static/map_sprint/atlas.js?v=20261207">
+    <link id="practice-theme" rel="stylesheet" href="/static/learning_front_theme.css" media="print">
     <link rel="stylesheet" href="../static/map_sprint/sprint.css?v=20261207">
-    <script type="module" src="../static/map_sprint/sprint.js?v=20261207-mock"></script>
+    <link rel="stylesheet" href="../static/map_sprint/atlas.css?v=20261207">
+    <script type="module" src="../static/map_sprint/sprint.js?v=20261207-atlas"></script>
 </head>
-<body class="learning-english">
-    <div class="max-w-6xl">
-        <nav class="english-nav" aria-label="学习导航">
-            <a href="../english">← English</a><span>03 / LANGUAGE</span><span>ENGLISH</span>
-        </nav>
-        <header class="english-header">
-            <div class="english-heading">
-                <h1>MAP 突击</h1>
-                <p id="page-subtitle">选一个考点开始。每道题答对一次，这个考点就完成了。</p>
+<body class="map-sprint">
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+<symbol id="back" viewBox="0 0 24 24"><path d="m11 5-7 7 7 7m-7-7h16"/></symbol>
+<symbol id="forward" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></symbol>
+<symbol id="go-out" viewBox="0 0 24 24"><path d="M6 18 18 6m-11 0h11v11"/></symbol>
+<symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5m0-9v.5"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path d="M7 4.5v15L19 12Z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="retry-icon" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4.5V10h5.5"/></symbol>
+<symbol id="paper" viewBox="0 0 24 24"><path d="M5 2.5h9l5 5v14H5zM14 3v5h5M8.5 12h7m-7 4h7"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="m3.8 12 5.2 5 11-11"/></symbol>
+<symbol id="partial" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M12 7v5h4"/></symbol>
+</defs></svg>
+<header class="topbar">
+    <nav class="wrap nav-inner" aria-label="学习导航">
+        <a href="../english"><svg class="ico" aria-hidden="true"><use href="#back"/></svg>返回 English</a>
+        <details class="sync-details" id="sync-details">
+            <summary><svg class="ico" aria-hidden="true"><use href="#info"/></svg><span id="sync-label">进度同步</span></summary>
+            <section class="sync-panel" aria-label="进度同步">
+                <span id="sync-status" role="status">正在读取进度…</span>
+                <button class="sync-action" id="connect" type="button" aria-expanded="false" aria-controls="family-login" hidden>连接家庭进度</button>
+                <button class="sync-action" id="retry" type="button" hidden>重新同步</button>
+                <form id="family-login" hidden>
+                    <label for="family-password">家庭学习空间口令</label>
+                    <input type="password" id="family-password" autocomplete="current-password" maxlength="512" required>
+                    <button type="submit" class="action bg-gray-900">连接并同步</button>
+                    <span id="login-error" role="alert"></span>
+                </form>
+            </section>
+        </details>
+    </nav>
+</header>
+<main id="atlas-screen" hidden>
+    <section class="dashboard" aria-labelledby="page-title">
+        <div class="wrap dashboard-inner">
+            <div class="summary">
+                <h1 id="page-title" tabindex="-1"><span lang="en">MAP</span> 突击</h1>
+                <div class="metrics">
+                    <p class="stat-heading">已完成知识点</p>
+                    <p class="ratio"><span id="finished"></span><span class="ratio-small">/ <span id="total"></span></span></p>
+                    <p class="stat-note">题库 <strong id="question-count"></strong> 题，曾答对 <strong id="correct-count"></strong> 题</p>
+                </div>
             </div>
-            <div class="english-header-actions"><span id="progress-text" hidden></span></div>
+            <div class="actions">
+                <a class="act act-main" id="resume" href="#">
+                    <svg class="ico act-glyph" aria-hidden="true"><use href="#play"/></svg>
+                    <span class="act-copy"><strong id="resume-label"></strong><small id="resume-name"></small></span>
+                    <svg class="ico end" aria-hidden="true"><use href="#forward"/></svg>
+                </a>
+                <a class="act" href="#mistakes">
+                    <svg class="ico act-glyph" aria-hidden="true"><use href="#retry-icon"/></svg>
+                    <span><strong>错题复练</strong><small id="mistake-count"></small></span>
+                    <svg class="ico end" aria-hidden="true"><use href="#forward"/></svg>
+                </a>
+                <a class="act" href="map-mock">
+                    <svg class="ico act-glyph" aria-hidden="true"><use href="#paper"/></svg>
+                    <span><strong>模拟考试</strong><small>25&nbsp;题 × 10&nbsp;分 = 250&nbsp;分</small></span>
+                    <svg class="ico end" aria-hidden="true"><use href="#go-out"/></svg>
+                </a>
+            </div>
+            <section class="atlas" aria-labelledby="atlas-title">
+                <div class="atlas-header">
+                    <h2 id="atlas-title">知识点总览</h2>
+                    <div class="legend" aria-label="状态图例"><span><i class="key"></i>已完成</span><span><i class="key pending"></i>待练</span></div>
+                </div>
+                <div id="bands"></div>
+                <div class="atlas-footer"><span id="readout" class="readout"></span><span id="atlas-hint" class="atlas-hint"></span></div>
+            </section>
+        </div>
+    </section>
+    <section class="directory wrap" aria-labelledby="dir-title">
+        <div class="directory-left">
+            <div class="directory-head"><h2 id="dir-title">练习目录</h2><span id="group-count" class="total-count"></span></div>
+            <nav class="group-nav" id="group-nav" aria-label="按分类查看知识点"></nav>
+            <label class="select-wrap"><select id="group-select" aria-label="按考点分类筛选"></select><svg class="ico" aria-hidden="true"><use href="#down"/></svg></label>
+        </div>
+        <div class="directory-main" id="directory-main">
+            <div class="list-tools">
+                <h3 class="list-title" tabindex="-1"><span id="list-name"></span><small id="list-count"></small></h3>
+                <div class="filters" role="group" aria-label="按完成状态筛选">
+                    <button class="filter-btn" type="button" data-filter="all">全部</button>
+                    <button class="filter-btn" type="button" data-filter="pending">待练</button>
+                    <button class="filter-btn" type="button" data-filter="done">已完成</button>
+                </div>
+            </div>
+            <div id="topic-list"></div>
+        </div>
+    </section>
+</main>
+<div class="learning-english" id="practice-shell">
+    <div class="max-w-6xl">
+        <header class="english-header" hidden id="practice-header">
+            <div class="english-heading"><h1>MAP 突击</h1></div>
+            <div class="english-header-actions"><span id="progress-text"></span></div>
         </header>
-        <a class="text-action" href="map-mock">模拟考试 · 25 题</a>
-        <section class="sync-panel" aria-label="进度同步">
-            <span id="sync-status" role="status">正在读取进度…</span>
-            <button class="sync-action" id="connect" type="button" aria-expanded="false" aria-controls="family-login" hidden>连接家庭进度</button>
-            <button class="sync-action" id="retry" type="button" hidden>重新同步</button>
-            <form id="family-login" hidden>
-                <label for="family-password">家庭学习空间口令</label>
-                <input type="password" id="family-password" autocomplete="current-password" maxlength="512" required>
-                <button type="submit" class="action bg-gray-900">连接并同步</button>
-                <span id="login-error" role="alert"></span>
-            </form>
-        </section>
         <main id="screen" aria-label="考点练习"><p role="status">正在加载题库…</p></main>
         <noscript>请启用 JavaScript 以进行练习和保存进度。</noscript>
     </div>
+</div>
 </body>
 </html>
