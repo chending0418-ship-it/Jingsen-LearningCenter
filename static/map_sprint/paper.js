@@ -1,5 +1,5 @@
-export const PAPER_SIZE = 43;
-export const POINTS = 7;
+export const PAPER_SIZE = 25;
+export const POINTS = 10;
 
 function shuffle(items, random) {
     const copy = [...items];
@@ -12,7 +12,7 @@ function shuffle(items, random) {
 
 export function drawPaper(questions, random = Math.random) {
     const total = questions.length;
-    if (total < PAPER_SIZE) throw new Error('题库不足 43 题');
+    if (total < PAPER_SIZE) throw new Error('题库不足 ' + PAPER_SIZE + ' 题');
     const buckets = new Map();
     for (const q of questions) {
         if (!buckets.has(q.topic)) buckets.set(q.topic, []);

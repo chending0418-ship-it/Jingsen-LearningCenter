@@ -1,8 +1,10 @@
 import {el, content, inputGroup, selection, limitChoices, isAnswered, responseIsCorrect} from './question.js';
-import {drawPaper, PAPER_SIZE, POINTS} from './paper.js';
+import {drawPaper, PAPER_SIZE, POINTS} from './paper.js?v=25x10';
 
 const screen = document.querySelector('#screen');
-const storageKey = 'jingsen.map-mock.v1';
+const storageKey = 'jingsen.map-mock.v2';
+const previousKey = 'jingsen.map-mock.v1';
+const previousSize = 43;
 let bank, byId, paper;
 
 function action(label, handler, secondary = false) {
@@ -13,17 +15,24 @@ function action(label, handler, secondary = false) {
 }
 
 function save() {
-    try { sessionStorage.setItem(storageKey, JSON.stringify(paper)); }
+    try { sessionStorage.setItem(paper.ids.length === previousSize ? previousKey : storageKey, JSON.stringify(paper)); }
     catch { document.querySelector('#save-warning').hidden = false; }
 }
 
-function loadPaper() {
-    const cached = JSON.parse(sessionStorage.getItem(storageKey));
-    if (!cached || !Array.isArray(cached.ids) || cached.ids.length !== PAPER_SIZE ||
-        new Set(cached.ids).size !== PAPER_SIZE || !cached.ids.every(id => byId.has(id)) ||
-        !Number.isInteger(cached.index) || cached.index < 0 || cached.index >= PAPER_SIZE ||
+function loadPaper(key, size) {
+    const cached = JSON.parse(sessionStorage.getItem(key));
+    if (!cached || !Array.isArray(cached.ids) || cached.ids.length !== size ||
+        new Set(cached.ids).size !== size || !cached.ids.every(id => byId.has(id)) ||
+        !Number.isInteger(cached.index) || cached.index < 0 || cached.index >= size ||
         typeof cached.finished !== 'boolean' || !cached.answers || typeof cached.answers !== 'object') return null;
     return cached;
+}
+
+function showRules() {
+    const size = paper.ids.length;
+    const points = size === previousSize ? 7 : POINTS;
+    document.querySelector('#paper-rules').textContent = size + ' 道题，每题 ' + points + ' 分，满分 ' + size * points + ' 分。';
+    return points;
 }
 
 function start() {
@@ -46,6 +55,7 @@ function focusHeading(heading) {
 }
 
 function questionPage() {
+    showRules();
     const q = byId.get(paper.ids[paper.index]);
     const heading = el('h2', '第 ' + (paper.index + 1) + ' 题');
     const count = el('span', undefined, 'meta');
@@ -73,7 +83,7 @@ function questionPage() {
     panel.append(content(q.prompt));
     const groups = q.fields.map(inputGroup);
     function updateCount() {
-        count.textContent = '已答 ' + answeredCount() + ' / ' + PAPER_SIZE + ' 题';
+        count.textContent = '已答 ' + answeredCount() + ' / ' + paper.ids.length + ' 题';
     }
     for (const [i, group] of groups.entries()) {
         const value = paper.answers[q.id]?.[i];
@@ -95,9 +105,9 @@ function questionPage() {
     const prev = action('上一题', () => go(paper.index - 1), true);
     prev.disabled = paper.index === 0;
     nav.append(prev);
-    if (paper.index < PAPER_SIZE - 1) nav.append(action('下一题 →', () => go(paper.index + 1)));
+    if (paper.index < paper.ids.length - 1) nav.append(action('下一题 →', () => go(paper.index + 1)));
     else nav.append(action('交卷评分', () => {
-        const missing = PAPER_SIZE - answeredCount();
+        const missing = paper.ids.length - answeredCount();
         if (missing && !window.confirm('还有 ' + missing + ' 道未答完，将按 0 分计。确认交卷？')) return;
         paper.finished = true;
         save();
@@ -116,28 +126,40 @@ function describe(field, value) {
 }
 
 function resultPage() {
-    const missed = paper.ids.filter(id => !byId.get(id).fields.every((field, i) =>
-        responseIsCorrect(field, paper.answers[id]?.[i])));
-    const correct = PAPER_SIZE - missed.length;
-    const heading = el('h2', '本卷得分 ' + correct * POINTS + ' / ' + PAPER_SIZE * POINTS);
-    const missing = PAPER_SIZE - answeredCount();
-    screen.replaceChildren(heading, el('p', '答对 ' + correct + ' 题，答错 ' + (missed.length - missing) +
-        ' 题，未答完 ' + missing + ' 题。'), action('再生成一套', start));
-    for (const id of missed) {
+    const points = showRules();
+    const wrong = [], incomplete = [];
+    paper.ids.forEach((id, index) => {
         const q = byId.get(id);
-        const review = el('details', undefined, 'archive');
+        if (!answered(id)) incomplete.push(index);
+        else if (!q.fields.every((f, i) => responseIsCorrect(f, paper.answers[id][i]))) wrong.push(index);
+    });
+    const correct = paper.ids.length - wrong.length - incomplete.length;
+    const heading = el('h2', '本卷得分 ' + correct * points + ' 分（满分 ' + paper.ids.length * points + ' 分）');
+    screen.replaceChildren(heading, el('p', '答对 ' + correct + ' 题，答错 ' + wrong.length +
+        ' 题，未答完 ' + incomplete.length + ' 题。'), action('再生成一套', start));
+    if (wrong.length) reviewList('答错的题', wrong, true);
+    if (incomplete.length) reviewList('未答完的题', incomplete, false);
+    focusHeading(heading);
+}
+
+function reviewList(title, indices, expanded) {
+    const section = el('section');
+    section.append(el('h3', title + '（' + indices.length + '）'));
+    for (const index of indices) {
+        const q = byId.get(paper.ids[index]);
         const topic = bank.topics.find(t => t.id === q.topic);
-        review.append(el('summary', '第 ' + (paper.ids.indexOf(id) + 1) + ' 题 · ' + topic.title +
-            (answered(id) ? ' · 答错' : ' · 未答完')), content(q.prompt));
+        const review = el('details', undefined, 'archive');
+        review.open = expanded;
+        review.append(el('summary', '第 ' + (index + 1) + ' 题 · ' + topic.title), content(q.prompt));
         for (const [i, f] of q.fields.entries()) {
             if (f.label) review.append(el('strong', f.label));
             const key = f.text || [f.answer, ...(f.alternatives || [])].map(a => describe(f, a)).join(' 或 ');
-            review.append(el('p', '你的答案：' + describe(f, paper.answers[id]?.[i])), el('p', '参考答案：' + key));
+            review.append(el('p', '你的答案：' + describe(f, paper.answers[q.id]?.[i])), el('p', '正确答案：' + key));
         }
-        review.append(el('p', q.explanation));
-        screen.append(review);
+        review.append(el('p', '解析：' + q.explanation));
+        section.append(review);
     }
-    focusHeading(heading);
+    screen.append(section);
 }
 
 async function load() {
@@ -151,10 +173,23 @@ async function load() {
         screen.replaceChildren(el('p', '题库加载失败，请重试。'), action('重新加载', load));
         return;
     }
-    try { paper = loadPaper(); } catch { paper = null; }
+    let previous;
+    try {
+        paper = loadPaper(storageKey, PAPER_SIZE);
+        if (!paper) previous = loadPaper(previousKey, previousSize);
+    } catch { paper = null; }
     if (paper?.finished) resultPage();
     else if (paper) questionPage();
-    else screen.replaceChildren(el('p', '按小知识点的题量占比随机抽题。交卷前可以改答案，刷新当前标签页可继续。', 'rule'),
-        action('生成模拟卷', start));
+    else {
+        screen.replaceChildren(el('p', '按小知识点的题量占比随机抽题。交卷前可以改答案，刷新当前标签页可继续。', 'rule'),
+            action('生成模拟卷', start));
+        if (previous) {
+            screen.append(action(previous.finished ? '查看上次 43 题卷的成绩' : '继续上次未交的 43 题卷', () => {
+                paper = previous;
+                if (paper.finished) resultPage();
+                else questionPage();
+            }, true));
+        }
+    }
 }
 load();

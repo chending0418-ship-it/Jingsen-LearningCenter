@@ -6,10 +6,10 @@
     <title>MAP 模拟考试 · English Learning</title>
     <link rel="preload" href="../static/map_sprint/bank.json" as="fetch" crossorigin="anonymous">
     <link rel="modulepreload" href="../static/map_sprint/question.js">
-    <link rel="modulepreload" href="../static/map_sprint/paper.js">
+    <link rel="modulepreload" href="../static/map_sprint/paper.js?v=25x10">
     <link rel="stylesheet" href="/static/learning_front_theme.css">
     <link rel="stylesheet" href="../static/map_sprint/sprint.css?v=20261207">
-    <script type="module" src="../static/map_sprint/mock.js"></script>
+    <script type="module" src="../static/map_sprint/mock.js?v=25x10"></script>
 </head>
 <body class="learning-english">
     <div class="max-w-6xl">
@@ -17,7 +17,7 @@
         <header class="english-header">
             <div class="english-heading">
                 <h1>MAP 模拟考试</h1>
-                <p>43 道题，每题 7 分，满分 301 分。</p>
+                <p id="paper-rules">25 道题，每题 10 分，满分 250 分。</p>
             </div>
         </header>
         <main id="screen" class="work" aria-label="模拟考试"><p role="status">正在加载题库…</p></main>
