@@ -53,9 +53,52 @@ class Progress(BaseModel):
 
 
 @lru_cache(maxsize=1)
+def question_bank():
+    path = Path(__file__).resolve().parents[1] / "static/map_sprint/bank.json"
+    return json.loads(path.read_text("utf-8"))
+
+
+@lru_cache(maxsize=1)
+def legacy_ids():
+    return {source["id"]: q["id"] for q in question_bank()["questions"]
+            for source in q.get("alsoFrom", []) if source.get("legacy")}
+
+
+@lru_cache(maxsize=1)
 def bank_ids():
-    bank = json.loads((Path(__file__).resolve().parents[1] / "static/map_sprint/bank.json").read_text("utf-8"))
-    return {q["id"]: q["topic"] for q in bank["questions"]}, {t["id"] for t in bank["topics"]}
+    bank = question_bank()
+    topics = {q["id"]: q["topic"] for q in bank["questions"]}
+    topics.update({old: topics[current] for old, current in legacy_ids().items()})
+    return topics, {t["id"] for t in bank["topics"]}
+
+
+def merge_record(records, question, value):
+    old = records.get(question)
+    if old == "correct" or (value != "correct" and int(value) <= int(old or 0)):
+        return False
+    records[question] = value
+    return True
+
+
+def merge_review(reviews, question, event):
+    def order(entry):
+        return entry["at"], not entry["wrong"]
+
+    if question in reviews and order(event) <= order(reviews[question]):
+        return False
+    reviews[question] = event
+    return True
+
+
+def canonical_state(state):
+    # Preserve the raw pre-upgrade records on disk until their topic is reset.
+    records, reviews = state["records"].copy(), state["reviews"].copy()
+    for old, question in legacy_ids().items():
+        if old in records:
+            merge_record(records, question, records.pop(old))
+        if old in reviews:
+            merge_review(reviews, question, reviews.pop(old))
+    return {**state, "records": records, "reviews": reviews}
 
 
 def read_state(connection):
@@ -106,7 +149,7 @@ def reset_topic(topic: str, body: ResetRequest):
 @private.get("/progress")
 def progress():
     with database_for_data_root().read() as db:
-        return read_state(db)
+        return canonical_state(read_state(db))
 
 
 @private.post("/progress")
@@ -127,25 +170,20 @@ def merge_progress(body: Progress):
         for question, value in body.records.items():
             if not current(questions[question]):
                 continue
-            old = state["records"].get(question)
-            if old != "correct" and (value == "correct" or int(value) > int(old or 0)):
-                state["records"][question] = value
-                changed = True
-        # Mastery is permanent. A later mistake can reopen an already mastered question.
+            question = legacy_ids().get(question, question)
+            changed |= merge_record(state["records"], question, value)
         for question, review in body.reviews.items():
             if not current(questions[question]):
                 continue
-            previous = state["reviews"].get(question)
-            if not previous or (review.at, not review.wrong) > (previous["at"], not previous["wrong"]):
-                state["reviews"][question] = review.model_dump()
-                changed = True
+            question = legacy_ids().get(question, question)
+            changed |= merge_review(state["reviews"], question, review.model_dump())
         last = state["lastTopic"]
         if body.lastTopic and current(body.lastTopic.id) and (not last or (body.lastTopic.at, body.lastTopic.id) > (last["at"], last["id"])):
             state["lastTopic"] = body.lastTopic.model_dump()
             changed = True
         if changed:
             write_state(db, state)
-    return state
+    return canonical_state(state)
 
 
 router.include_router(private)

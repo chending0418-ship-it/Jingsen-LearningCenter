@@ -263,6 +263,12 @@
       "group": "证据、来源与图表",
       "title": "图表与信息呈现",
       "description": "先明确要说明的是时间变化、组成还是空间位置，再选择对应的图表。"
+    },
+    {
+      "id": "relative-clause",
+      "group": "短语与句式",
+      "title": "定语从句与先行词",
+      "description": "先找 who、which 或 that 引出的从句，再问“它说明的是哪一个人或物”。把所指的名词放回从句，看看意思是否成立。"
     }
   ],
   "questions": [
@@ -2149,6 +2155,13 @@
             1
           ]
         }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1114-42",
+          "page": 42,
+          "n": 42
+        }
       ]
     },
     {
@@ -2226,6 +2239,13 @@
             2
           ]
         }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1114-23",
+          "page": 23,
+          "n": 23
+        }
       ]
     },
     {
@@ -2246,6 +2266,13 @@
           "answer": [
             4
           ]
+        }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1114-22",
+          "page": 22,
+          "n": 22
         }
       ]
     },
@@ -2288,6 +2315,13 @@
           "answer": [
             2
           ]
+        }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1114-07",
+          "page": 7,
+          "n": 7
         }
       ]
     },
@@ -2352,6 +2386,18 @@
             1
           ]
         }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1128-17",
+          "page": 17,
+          "n": 17
+        },
+        {
+          "id": "m1114-08",
+          "page": 8,
+          "n": 8
+        }
       ]
     },
     {
@@ -2373,6 +2419,13 @@
             1
           ]
         }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1114-31",
+          "page": 31,
+          "n": 31
+        }
       ]
     },
     {
@@ -2393,6 +2446,13 @@
           "answer": [
             1
           ]
+        }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1114-40",
+          "page": 40,
+          "n": 40
         }
       ]
     },
@@ -2420,7 +2480,14 @@
         }
       ],
       "topic": "reference",
-      "explanation": "panels 是复数，作 want 的宾语应写 them。"
+      "explanation": "panels 是复数，作 want 的宾语应写 them。",
+      "alsoFrom": [
+        {
+          "id": "m1114-03",
+          "page": 3,
+          "n": 3
+        }
+      ]
     },
     {
       "id": "l12-17",
@@ -2481,7 +2548,19 @@
         }
       ],
       "topic": "precise",
-      "explanation": "ingredients、electric refrigeration 和 invented 各自准确指出食材、冷藏技术和发明动作。"
+      "explanation": "ingredients、electric refrigeration 和 invented 各自准确指出食材、冷藏技术和发明动作。",
+      "alsoFrom": [
+        {
+          "id": "m1128-15",
+          "page": 15,
+          "n": 15
+        },
+        {
+          "id": "m1114-04",
+          "page": 4,
+          "n": 4
+        }
+      ]
     },
     {
       "id": "l12-19",
@@ -2501,6 +2580,13 @@
           "answer": [
             4
           ]
+        }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1128-26",
+          "page": 26,
+          "n": 26
         }
       ]
     },
@@ -2565,6 +2651,18 @@
             3
           ]
         }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1128-42",
+          "page": 42,
+          "n": 42
+        },
+        {
+          "id": "m1114-29",
+          "page": 29,
+          "n": 29
+        }
       ]
     },
     {
@@ -2628,6 +2726,14 @@
             2
           ]
         }
+      ],
+      "alsoFrom": [
+        {
+          "id": "l34-31",
+          "page": 9,
+          "n": 31,
+          "legacy": true
+        }
       ]
     },
     {
@@ -2648,6 +2754,14 @@
           "answer": [
             2
           ]
+        }
+      ],
+      "alsoFrom": [
+        {
+          "id": "l5-19",
+          "page": 7,
+          "n": 19,
+          "legacy": true
         }
       ]
     },
@@ -2775,6 +2889,13 @@
             4
           ]
         }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1128-30",
+          "page": 30,
+          "n": 30
+        }
       ]
     },
     {
@@ -2816,6 +2937,14 @@
           "answer": [
             2
           ]
+        }
+      ],
+      "alsoFrom": [
+        {
+          "id": "l34-18",
+          "page": 6,
+          "n": 18,
+          "legacy": true
         }
       ]
     },
@@ -3002,6 +3131,18 @@
             1
           ]
         }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1128-14",
+          "page": 14,
+          "n": 14
+        },
+        {
+          "id": "m1114-16",
+          "page": 16,
+          "n": 16
+        }
       ]
     },
     {
@@ -3023,6 +3164,13 @@
             2
           ]
         }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1114-20",
+          "page": 20,
+          "n": 20
+        }
       ]
     },
     {
@@ -3043,6 +3191,13 @@
           "answer": [
             3
           ]
+        }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1128-37",
+          "page": 37,
+          "n": 37
         }
       ]
     },
@@ -3127,6 +3282,13 @@
           "answer": [
             3
           ]
+        }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1128-36",
+          "page": 36,
+          "n": 36
         }
       ]
     },
@@ -3359,6 +3521,13 @@
             2
           ]
         }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1114-38",
+          "page": 38,
+          "n": 38
+        }
       ]
     },
     {
@@ -3375,27 +3544,6 @@
             "One of Jane's favorite <u>activities</u> is to play volleyball with her friends.",
             "Emily and Jerry both come from large <u>familys</u>.",
             "Many people know how to use a computer because of today's new <u>technologees</u>"
-          ],
-          "answer": [
-            2
-          ]
-        }
-      ]
-    },
-    {
-      "id": "l34-18",
-      "page": 6,
-      "n": 18,
-      "prompt": "Read the paragraph.\n\n(1) Once we found ourselves in bumper-to-bumper traffic, there was no sense panicking. (2) We were going to be late for the wedding, but probaly not the reception. (3) We didn't want to be labeled uncaring, but we couldn't do anything. (4) We hoped that we would have a chance to make amends.\n\nWhich sentence contains a spelling error?",
-      "topic": "spell",
-      "explanation": "第二句的 probaly 应拼为 probably。",
-      "fields": [
-        {
-          "choices": [
-            "1",
-            "2",
-            "3",
-            "4"
           ],
           "answer": [
             2
@@ -3526,6 +3674,14 @@
           "answer": [
             4
           ]
+        }
+      ],
+      "alsoFrom": [
+        {
+          "id": "l5-22",
+          "page": 8,
+          "n": 22,
+          "legacy": true
         }
       ]
     },
@@ -3665,27 +3821,6 @@
       ]
     },
     {
-      "id": "l34-31",
-      "page": 9,
-      "n": 31,
-      "prompt": "Read the sentences.\n\nThe kangaroo mother has a pouch that opens upward. The pouch can hold her baby securely.\n\nWhich is the best way to combine the sentences?",
-      "topic": "combine",
-      "explanation": "朝上开口使袋子能稳稳托住宝宝，Since 引出原因。",
-      "fields": [
-        {
-          "choices": [
-            "The kangaroo mother has a pouch that opens upward when she can hold her baby securely.",
-            "Since the kangaroo mother has a pouch that opens upward, she can hold her baby securely.",
-            "The kangaroo mother has a pouch that opens upward because she can hold her baby securely.",
-            "Although the kangaroo mother has a pouch that opens upward, she can hold her baby securely."
-          ],
-          "answer": [
-            2
-          ]
-        }
-      ]
-    },
-    {
       "id": "l34-32",
       "page": 10,
       "n": 32,
@@ -3705,6 +3840,18 @@
             2,
             5
           ]
+        }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1128-21",
+          "page": 21,
+          "n": 21
+        },
+        {
+          "id": "m1114-34",
+          "page": 34,
+          "n": 34
         }
       ]
     },
@@ -3728,6 +3875,13 @@
             1,
             4
           ]
+        }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1128-40",
+          "page": 40,
+          "n": 40
         }
       ]
     },
@@ -3794,6 +3948,13 @@
             3,
             5
           ]
+        }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1128-41",
+          "page": 41,
+          "n": 41
         }
       ]
     },
@@ -3921,6 +4082,13 @@
             4
           ]
         }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1114-26",
+          "page": 26,
+          "n": 26
+        }
       ]
     },
     {
@@ -3941,6 +4109,18 @@
           "answer": [
             1
           ]
+        }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1128-29",
+          "page": 29,
+          "n": 29
+        },
+        {
+          "id": "m1114-36",
+          "page": 36,
+          "n": 36
         }
       ]
     },
@@ -3983,6 +4163,18 @@
           "answer": [
             3
           ]
+        }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1128-23",
+          "page": 23,
+          "n": 23
+        },
+        {
+          "id": "m1114-35",
+          "page": 35,
+          "n": 35
         }
       ]
     },
@@ -4228,6 +4420,14 @@
             4
           ]
         }
+      ],
+      "alsoFrom": [
+        {
+          "id": "l5-13",
+          "page": 6,
+          "n": 13,
+          "legacy": true
+        }
       ]
     },
     {
@@ -4248,6 +4448,14 @@
           "answer": [
             1
           ]
+        }
+      ],
+      "alsoFrom": [
+        {
+          "id": "l5-12",
+          "page": 5,
+          "n": 12,
+          "legacy": true
         }
       ]
     },
@@ -4294,48 +4502,6 @@
       ]
     },
     {
-      "id": "l5-12",
-      "page": 5,
-      "n": 12,
-      "prompt": "Read the sentence.\n\nFinally over the hill, the beautiful rock formation was suddenly visible to all but one of the hikers.\n\nWhich grammatical error does this sentence contain?",
-      "topic": "modifier",
-      "explanation": "翻过山的应是徒步者，岩石却占据了主句主语的位置。",
-      "fields": [
-        {
-          "choices": [
-            "a dangling modifier",
-            "a double negative",
-            "pronoun/antecedent disagreement",
-            "subject/verb disagreement"
-          ],
-          "answer": [
-            1
-          ]
-        }
-      ]
-    },
-    {
-      "id": "l5-13",
-      "page": 6,
-      "n": 13,
-      "prompt": "Read the sentence Carlos is writing.\n\nWithout reading the entire book, it was difficult to summarize it.\n\nCarlos' sentence contains a dangling modifier.\n\nWhich revision should Carlos make to remove the dangling modifier?",
-      "topic": "modifier",
-      "explanation": "用含主语 Neal 的从句，明确是谁没有读完整本书。",
-      "fields": [
-        {
-          "choices": [
-            "Without having read all of it to Neal, it was difficult to summarize it.",
-            "Because the book was not entirely read, it was difficult to summarize it.",
-            "Without reading the entire book, it was difficult to summarize the book.",
-            "Because Neal didn't read the entire book, it was difficult to summarize it."
-          ],
-          "answer": [
-            4
-          ]
-        }
-      ]
-    },
-    {
       "id": "l5-14",
       "page": 6,
       "n": 14,
@@ -4374,6 +4540,13 @@
           "answer": [
             2
           ]
+        }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1128-12",
+          "page": 12,
+          "n": 12
         }
       ]
     },
@@ -4441,27 +4614,6 @@
       ]
     },
     {
-      "id": "l5-19",
-      "page": 7,
-      "n": 19,
-      "prompt": "Which sentence uses commas correctly?",
-      "topic": "series",
-      "explanation": "insects、birds 和 other animals 是三个完整的并列项目。",
-      "fields": [
-        {
-          "choices": [
-            "Shella enjoys reading books about insects birds, and other animals in the rain forest.",
-            "Shella enjoys reading books about insects, birds, and other animals in the rain forest.",
-            "Shella enjoys reading books about insects, birds, and, other animals in the rain forest.",
-            "Shella enjoys reading books about, insects, birds, and other animals in the rain forest."
-          ],
-          "answer": [
-            2
-          ]
-        }
-      ]
-    },
-    {
       "id": "l5-20",
       "page": 8,
       "n": 20,
@@ -4499,27 +4651,6 @@
           ],
           "answer": [
             2
-          ]
-        }
-      ]
-    },
-    {
-      "id": "l5-22",
-      "page": 8,
-      "n": 22,
-      "prompt": "Read the sentence.\n\nHey! Did you see the amazing rainbows?\n\nWhich word shows emotion or excitement?",
-      "topic": "emotion",
-      "explanation": "Hey 是感叹词，可以独立表示惊讶或引起注意。",
-      "fields": [
-        {
-          "choices": [
-            "rainbows",
-            "amazing",
-            "you",
-            "hey"
-          ],
-          "answer": [
-            4
           ]
         }
       ]
@@ -4585,6 +4716,13 @@
             2
           ]
         }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1114-41",
+          "page": 41,
+          "n": 41
+        }
       ]
     },
     {
@@ -4626,6 +4764,13 @@
           "answer": [
             4
           ]
+        }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1114-25",
+          "page": 25,
+          "n": 25
         }
       ]
     },
@@ -4690,6 +4835,13 @@
             4
           ]
         }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1114-05",
+          "page": 5,
+          "n": 5
+        }
       ]
     },
     {
@@ -4732,6 +4884,13 @@
             1
           ]
         }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1114-10",
+          "page": 10,
+          "n": 10
+        }
       ]
     },
     {
@@ -4752,6 +4911,13 @@
           "answer": [
             1
           ]
+        }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1114-17",
+          "page": 17,
+          "n": 17
         }
       ]
     },
@@ -4774,6 +4940,18 @@
             4
           ]
         }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1128-25",
+          "page": 25,
+          "n": 25
+        },
+        {
+          "id": "m1114-14",
+          "page": 14,
+          "n": 14
+        }
       ]
     },
     {
@@ -4794,6 +4972,18 @@
           "answer": [
             1
           ]
+        }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1128-18",
+          "page": 18,
+          "n": 18
+        },
+        {
+          "id": "m1114-32",
+          "page": 32,
+          "n": 32
         }
       ]
     },
@@ -4829,7 +5019,14 @@
         }
       ],
       "topic": "ellipsis",
-      "explanation": "引文两处均省略了词语，两个空都使用省略号。"
+      "explanation": "引文两处均省略了词语，两个空都使用省略号。",
+      "alsoFrom": [
+        {
+          "id": "m1114-27",
+          "page": 27,
+          "n": 27
+        }
+      ]
     },
     {
       "id": "l5-37",
@@ -4980,6 +5177,13 @@
           "answer": [
             1
           ]
+        }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1128-19",
+          "page": 19,
+          "n": 19
         }
       ]
     },
@@ -5296,6 +5500,18 @@
             4
           ]
         }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1128-16",
+          "page": 16,
+          "n": 16
+        },
+        {
+          "id": "m1114-09",
+          "page": 9,
+          "n": 9
+        }
       ]
     },
     {
@@ -5320,6 +5536,18 @@
             4
           ]
         }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1128-20",
+          "page": 20,
+          "n": 20
+        },
+        {
+          "id": "m1114-24",
+          "page": 24,
+          "n": 24
+        }
       ]
     },
     {
@@ -5343,6 +5571,13 @@
             5
           ]
         }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1114-33",
+          "page": 33,
+          "n": 33
+        }
       ]
     },
     {
@@ -5364,6 +5599,13 @@
             2
           ]
         }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1128-22",
+          "page": 22,
+          "n": 22
+        }
       ]
     },
     {
@@ -5384,6 +5626,13 @@
           "answer": [
             2
           ]
+        }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1128-24",
+          "page": 24,
+          "n": 24
         }
       ]
     },
@@ -5426,6 +5675,13 @@
           "answer": [
             4
           ]
+        }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1114-15",
+          "page": 15,
+          "n": 15
         }
       ]
     },
@@ -5560,6 +5816,13 @@
             3
           ]
         }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1114-28",
+          "page": 28,
+          "n": 28
+        }
       ]
     },
     {
@@ -5686,6 +5949,13 @@
             2
           ]
         }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1128-33",
+          "page": 33,
+          "n": 33
+        }
       ]
     },
     {
@@ -5798,7 +6068,14 @@
         }
       ],
       "topic": "transition",
-      "explanation": "In addition 补充另一好处，For example 举出造机器人的例子，Therefore 引出结论。"
+      "explanation": "In addition 补充另一好处，For example 举出造机器人的例子，Therefore 引出结论。",
+      "alsoFrom": [
+        {
+          "id": "m1128-39",
+          "page": 39,
+          "n": 39
+        }
+      ]
     },
     {
       "id": "l6-30",
@@ -5853,7 +6130,14 @@
         }
       ],
       "topic": "tone",
-      "explanation": "Hey 和 so awesome 都是朋友间随意交谈的用语。"
+      "explanation": "Hey 和 so awesome 都是朋友间随意交谈的用语。",
+      "alsoFrom": [
+        {
+          "id": "m1114-11",
+          "page": 11,
+          "n": 11
+        }
+      ]
     },
     {
       "id": "l6-32",
@@ -6239,6 +6523,13 @@
             3
           ]
         }
+      ],
+      "alsoFrom": [
+        {
+          "id": "m1114-30",
+          "page": 30,
+          "n": 30
+        }
       ]
     },
     {
@@ -6303,6 +6594,610 @@
           ]
         }
       ]
+    },
+    {
+      "id": "m1128-01",
+      "page": 1,
+      "n": 1,
+      "topic": "fragment",
+      "prompt": "Rob is writing a report about the kiwi, an unusual bird that lives in New Zealand.\n\nWhich sentence should Rob use because it is complete and correct?",
+      "fields": [
+        {
+          "choices": [
+            "Although kiwis have poor eyesight, their sense of smell is very good.",
+            "Although kiwis have poor eyesight, their sense of smell been very good.",
+            "Although kiwis have poor eyesight, but their sense of smell is very good.",
+            "Although kiwis have poor eyesight, it's their sense of smell has been very good."
+          ],
+          "answer": [
+            1
+          ]
+        }
+      ],
+      "explanation": "Although 引出让步从句，主句 their sense of smell is very good 有完整谓语。"
+    },
+    {
+      "id": "m1128-02",
+      "page": 2,
+      "n": 2,
+      "topic": "reference",
+      "prompt": "Read the sentences from a student's history report.\n\nAlthough the Magna Carta was signed in 1215, its message is still important today. They established the idea that people have the right to limit the powers of government.\n\nWhich revision of the second sentence corrects the vague pronoun problem and avoids introducing a new problem?",
+      "fields": [
+        {
+          "choices": [
+            "This established the idea that people can limit the powers of government.",
+            "These established the idea that people can limit the powers of government.",
+            "The year established the idea that people can limit the powers of government.",
+            "The document established the idea that people can limit the powers of government."
+          ],
+          "answer": [
+            4
+          ]
+        }
+      ],
+      "explanation": "The document 明确指 Magna Carta，避免 They 或 This 指代不清。"
+    },
+    {
+      "id": "m1128-03",
+      "page": 3,
+      "n": 3,
+      "topic": "address",
+      "prompt": "Read the address.\n\nCollin Roberts\n251 Rita Drive\nDeer Park Alabama 36853\n\nWhere does the comma belong in the address?",
+      "fields": [
+        {
+          "choices": [
+            "after \"Roberts\"",
+            "after \"Drive\"",
+            "after \"Deer Park\"",
+            "after \"Alabama\""
+          ],
+          "answer": [
+            3
+          ]
+        }
+      ],
+      "explanation": "美式地址在城市 Deer Park 和州 Alabama 之间加逗号。"
+    },
+    {
+      "id": "m1128-04",
+      "page": 4,
+      "n": 4,
+      "topic": "speech",
+      "prompt": "Choose the correctly punctuated sentence(s).",
+      "fields": [
+        {
+          "choices": [
+            "Hey Billy, said Kathy, \"Are you almost through with the computer?\"",
+            "\"Almost, said Billy. \"Just a few more minutes and I'll be done.\"",
+            "\"I need to work on my report,\" said Kathy. \"It's due tomorrow.\"",
+            "\"Okay,\" Billy. I'm about done here.\""
+          ],
+          "answer": [
+            3
+          ]
+        }
+      ],
+      "explanation": "第一句引语以逗号连接 said Kathy，接下来另起一整句引语。"
+    },
+    {
+      "id": "m1128-05",
+      "page": 5,
+      "n": 5,
+      "topic": "reference",
+      "prompt": "Read the sentence.\n\nIt is easy to confuse alligators and crocodiles, even though they have narrow snouts and visible teeth.\n\nWhich revision will correct the vague pronoun?",
+      "fields": [
+        {
+          "choices": [
+            "It is easy to confuse them, even though they have narrower snouts and visible teeth.",
+            "Even though alligators and crocodiles have narrower snouts and visible teeth, it is easy to confuse them.",
+            "Even though crocodiles have narrower snouts and visible teeth, it is easy to confuse them with alligators.",
+            "It is easy to confuse them, even though crocodiles and alligators have narrower snouts and visible teeth."
+          ],
+          "answer": [
+            3
+          ]
+        }
+      ],
+      "explanation": "直接用 crocodiles 作从句主语，说明哪种动物有较窄的吻部，再与 alligators 作比较。"
+    },
+    {
+      "id": "m1128-06",
+      "page": 6,
+      "n": 6,
+      "topic": "thesis",
+      "prompt": "Click on the sentence that best begins the paragraph.\n\n____ For example, my cat and dog like to nap together. My cat drapes herself on my dog's back, hangs her paws down the dog's sides, and then they both go to sleep. They look so funny! It is even funnier to watch them wake up. The cat opens one eye at a time, twitches her tail, and stretches. Sometimes she stretches so hard she falls off my dog's back, which then wakes him. They are very good friends.",
+      "fields": [
+        {
+          "choices": [
+            "My cat and my dog are gentle animals.",
+            "My pets, Scout and Diego, have unusual names.",
+            "I have never seen pets behave the way mine do.",
+            "I have had my cat and dog for a year, and I have lots to learn."
+          ],
+          "answer": [
+            3
+          ]
+        }
+      ],
+      "explanation": "下文举例写猫趴在狗背上睡觉和醒来的特别行为，总起句应概括两只宠物独特的表现。"
+    },
+    {
+      "id": "m1128-07",
+      "page": 7,
+      "n": 7,
+      "topic": "combine",
+      "prompt": "Read the sentences.\n\nIt is a long way to the grocery store from here. You had better ride your bike if you want to get there and back before dinnertime.\n\nWhich sentence has the same meaning as the sentences above?",
+      "fields": [
+        {
+          "choices": [
+            "It is a long way to the grocery store from here, <u>since</u> you had better ride your bike if you want to get there and back before dinnertime.",
+            "It is a long way to the grocery store from here, <u>because</u> you had better ride your bike if you want to get there and back before dinnertime.",
+            "<u>Although</u> you had better ride your bike if you want to get there and back before dinnertime, it is a long way to the grocery store from here.",
+            "It is a long way to the grocery store from here, <u>so</u> you had better ride your bike if you want to get there and back before dinnertime."
+          ],
+          "answer": [
+            4
+          ]
+        }
+      ],
+      "explanation": "因为路远，所以建议骑车。so 保留了原句的因果方向。"
+    },
+    {
+      "id": "m1128-08",
+      "page": 8,
+      "n": 8,
+      "topic": "speech",
+      "prompt": "Which sentence is written correctly?",
+      "fields": [
+        {
+          "choices": [
+            "Enrico said \"This book is difficult to read.\"",
+            "Enrico said, \"This book is difficult to read\".",
+            "Enrico said, \"This book is difficult to read.\"",
+            "Enrico said, \"this book is difficult to read.\""
+          ],
+          "answer": [
+            3
+          ]
+        }
+      ],
+      "explanation": "said 后加逗号，直接引语以大写字母开头，句号放在结束引号内。"
+    },
+    {
+      "id": "m1128-09",
+      "page": 9,
+      "n": 9,
+      "topic": "capital",
+      "prompt": "Choose the correctly capitalized note.",
+      "fields": [
+        {
+          "choices": [
+            "dear Dennis,\nMeet me in front of the gym at 3:30 today.\nyour sister,\nAnya",
+            "Dear Dennis,\nMeet me in front of the gym at 3:30 today.\nyour Sister,\nAnya",
+            "Dear Dennis,\nMeet me in front of the gym at 3:30 today.\nYour sister,\nAnya",
+            "Dear Dennis,\nMeet me in front of the gym at 3:30 today.\nYour Sister,\nAnya"
+          ],
+          "answer": [
+            3
+          ]
+        }
+      ],
+      "explanation": "称呼语 Dear Dennis 和结束语 Your sister 都以大写字母开头。普通名词 sister 在此小写。"
+    },
+    {
+      "id": "m1128-10",
+      "page": 10,
+      "n": 10,
+      "topic": "reference",
+      "prompt": "Read the paragraph.\n\n[1] Alexander scrutinized the recipe in the cookbook and surveyed <u>his</u> preparations. [2] Arranged on the well-worn countertop were eggs, milk, spices, and cheese, waiting for Alexander to transform <u>them</u> into a magnificent omelet. [3] Already on the table was a plate of hot, buttered toast. [4] In front of <u>it</u>, stood Alexander's younger siblings, eager to assist <u>him</u> and sample the results.\n\nWhich revision should be made to correct a vague pronoun?",
+      "fields": [
+        {
+          "choices": [
+            "Change \"his\" to \"Alexander's\" in sentence 1.",
+            "Change \"them\" to \"the ingredients\" in sentence 2.",
+            "Change \"it\" to \"the countertop\" in sentence 4.",
+            "Change \"him\" to \"Alexander\" in sentence 4."
+          ],
+          "answer": [
+            3
+          ]
+        }
+      ],
+      "explanation": "第 4 句的 it 可能让读者想到餐桌或餐盘。改为 the countertop 后，位置就清楚了。"
+    },
+    {
+      "id": "m1128-11",
+      "page": 11,
+      "n": 11,
+      "topic": "case",
+      "prompt": "Choose the correct word.\n\n____ and her friend made pizza last night.",
+      "fields": [
+        {
+          "choices": [
+            "Her",
+            "She",
+            "Herself",
+            "Him"
+          ],
+          "answer": [
+            2
+          ]
+        }
+      ],
+      "explanation": "去掉 and her friend 后是 She made pizza，作主语用 She。"
+    },
+    {
+      "id": "m1128-13",
+      "page": 13,
+      "n": 13,
+      "topic": "case",
+      "prompt": "Choose the correct word.\n\n____ girls won't be fooled this time.",
+      "fields": [
+        {
+          "choices": [
+            "We",
+            "Us",
+            "Them",
+            "They"
+          ],
+          "answer": [
+            1
+          ]
+        }
+      ],
+      "explanation": "We girls 是主语。暂时拿掉 girls，剩下 We won’t be fooled。",
+      "alsoFrom": [
+        {
+          "id": "m1114-19",
+          "page": 19,
+          "n": 19
+        }
+      ]
+    },
+    {
+      "id": "m1128-27",
+      "page": 27,
+      "n": 27,
+      "topic": "ellipsis",
+      "prompt": "Read the excerpt.\n\n\"Blue whales <u>are gentle giants and the largest animals in the world, but their food consists of tiny, shrimp-like animals called krill. These gentle giants</u> can eat up to 12,000 pounds of krill a day.\"\n\nThis excerpt will be quoted in a research paper, and the underlined words will be left out.\n\nHow should the shortened excerpt be punctuated?",
+      "fields": [
+        {
+          "choices": [
+            "\"Blue whales, can eat up to 12,000 pounds of krill a day.\"",
+            "\"Blue whales: can eat up to 12,000 pounds of krill a day.\"",
+            "\"Blue whales—can eat up to 12,000 pounds of krill a day.\"",
+            "\"Blue whales . . . can eat up to 12,000 pounds of krill a day.\""
+          ],
+          "answer": [
+            4
+          ]
+        }
+      ],
+      "explanation": "Blue whales 和 can eat 之间省去了原文，省略号标出删节的位置。"
+    },
+    {
+      "id": "m1128-28",
+      "page": 28,
+      "n": 28,
+      "topic": "relative-clause",
+      "prompt": "Read the sentence.\n\nEveryone wanted to listen to the story about the dog that rescued the little boy.\n\nWhat is the function of the clause \"that rescued the little boy\" in the sentence?",
+      "fields": [
+        {
+          "choices": [
+            "It acts as an object that tells what was \"wanted.\"",
+            "It acts as an object that tells who was \"rescued.\"",
+            "It acts as an adjective that modifies the noun \"dog.\"",
+            "It acts as an adjective that modifies the noun \"story.\""
+          ],
+          "answer": [
+            3
+          ]
+        }
+      ],
+      "explanation": "that rescued the little boy 说明是哪一只狗。把 dog 放回从句得到 The dog rescued the little boy。",
+      "alsoFrom": [
+        {
+          "id": "m1114-43",
+          "page": 43,
+          "n": 43
+        }
+      ]
+    },
+    {
+      "id": "m1128-31",
+      "page": 31,
+      "n": 31,
+      "topic": "ellipsis",
+      "prompt": "Read the excerpt.\n\n\"Getting enough sleep <u>is as important as eating right and exercising regularly. After a good night's sleep, people feel refreshed and alert. Also, sleep</u> helps the body remain healthy.\"\n\nThis excerpt will be quoted in a research paper, and the underlined words will be left out.\n\nHow should the shortened excerpt be punctuated?",
+      "fields": [
+        {
+          "choices": [
+            "\"Getting enough sleep, helps the body remain healthy.\"",
+            "\"Getting enough sleep: helps the body remain healthy.\"",
+            "\"Getting enough sleep—helps the body remain healthy.\"",
+            "\"Getting enough sleep . . . helps the body remain healthy.\""
+          ],
+          "answer": [
+            4
+          ]
+        }
+      ],
+      "explanation": "在 Getting enough sleep 和 helps 之间删去了一段原文，应用省略号。"
+    },
+    {
+      "id": "m1128-32",
+      "page": 32,
+      "n": 32,
+      "topic": "focus",
+      "prompt": "Andy is writing a research paper. He wants to add a detail that helps develop the topic of his paper.\n\nChoose the detail that best develops the topic of Andy's paper.\n\nSome animals spend the winter in a resting state called hibernation. Hibernation is different from sleeping. It lasts for many months. Animals' bodies go through many changes when they are hibernating. These changes help animals to survive during the long months of hibernation. During hibernation, their body temperature changes. Their heart rate and breathing slow down. These changes can be seen in different animals that hibernate. Ground squirrels will have body temperatures that are close to freezing temperatures while they are hibernating. ____",
+      "fields": [
+        {
+          "choices": [
+            "Most birds will fly to warmer climates in the winter instead of going into hibernation.",
+            "Some animals make it through winter without hibernating because they can survive the cold.",
+            "Hibernating animals are hard to find because they choose places where they will be safe from harm.",
+            "Bats will lower their heart rate from four hundred beats per minute to ten beats per minute during hibernation."
+          ],
+          "answer": [
+            4
+          ]
+        }
+      ],
+      "explanation": "蝙蝠冬眠时心率从每分钟 400 次降至 10 次，直接补充了冬眠期间身体变化的例证。",
+      "alsoFrom": [
+        {
+          "id": "m1114-12",
+          "page": 12,
+          "n": 12
+        }
+      ]
+    },
+    {
+      "id": "m1128-34",
+      "page": 34,
+      "n": 34,
+      "topic": "aside",
+      "prompt": "That movie in my opinion is the funniest film ever made.\n\nSelect the two words that should each be followed by a comma.",
+      "fields": [
+        {
+          "choices": [
+            "That",
+            "movie",
+            "in",
+            "my",
+            "opinion",
+            "is",
+            "the",
+            "funniest",
+            "film",
+            "ever"
+          ],
+          "answer": [
+            2,
+            5
+          ]
+        }
+      ],
+      "explanation": "in my opinion 是插入语，逗号分别放在 movie 和 opinion 后。去掉它，句子仍然完整。"
+    },
+    {
+      "id": "m1128-35",
+      "page": 35,
+      "n": 35,
+      "topic": "aside",
+      "prompt": "Which sentence is punctuated correctly?",
+      "fields": [
+        {
+          "choices": [
+            "The cat, by the way, had her kittens at noon.",
+            "The cat by the way, had her kittens at noon.",
+            "The cat, by the way had her kittens at noon.",
+            "The cat by the way had her kittens at noon."
+          ],
+          "answer": [
+            1
+          ]
+        }
+      ],
+      "explanation": "by the way 插在主语和谓语之间，前后各要一个逗号。"
+    },
+    {
+      "id": "m1128-38",
+      "page": 38,
+      "n": 38,
+      "topic": "source",
+      "prompt": "Rory is looking for information about the history of the Scottish myth of the Loch Ness monster for his research report.\n\nWhich two choices are the best sources of information about the history of this myth?",
+      "fields": [
+        {
+          "choices": [
+            "a blog entry entitled \"Loch Ness Monster: Is She Real?\"",
+            "a website article entitled \"New Evidence Proves Loch Ness Monster Exists\"",
+            "a science fiction magazine article entitled \"Famous Monsters and Their Lakes\"",
+            "a television news program entitled \"Famous Scottish Folk Tales and Their Origins\"",
+            "a newspaper story entitled \"The Legend of the Loch Ness Monster through the Ages\""
+          ],
+          "answer": [
+            4,
+            5
+          ]
+        }
+      ],
+      "explanation": "研究的是神话的历史。苏格兰民间故事的起源和水怪传说的历代演变都直接相关。",
+      "alsoFrom": [
+        {
+          "id": "m1114-13",
+          "page": 13,
+          "n": 13
+        }
+      ]
+    },
+    {
+      "id": "m1128-43",
+      "page": 43,
+      "n": 43,
+      "topic": "transition",
+      "prompt": "Read the essay Tia is writing about cleaning products.\n\nThere are many modern products that clean everything from sinks to windows. Costly sprays and powders are not necessary, however. Some simple products can do almost any job. ____, vinegar can kill germs and get rid of stains. It can even remove grease.\n\nTia wants to explain that vinegar is an example of a simple product that cleans well.\n\nWhich word should Tia write in the blank?",
+      "fields": [
+        {
+          "choices": [
+            "Finally",
+            "Furthermore",
+            "Meanwhile",
+            "Specifically"
+          ],
+          "answer": [
+            4
+          ]
+        }
+      ],
+      "explanation": "先总说简单产品也能清洁，再具体举醋的例子，选 Specifically。"
+    },
+    {
+      "id": "m1114-01",
+      "page": 1,
+      "n": 1,
+      "topic": "tense",
+      "prompt": "Read the draft of Daniella's story.\n\nMs. Hempel asked the class to do presentations on bicycle safety. Karl, Maria, and Paige said, \"We will work together.\" They decided to meet at the public library at 1:00 on Saturday afternoon to do their research. Karl walked to the library after soccer practice on Saturday. Neither Maria nor Paige was there. He waited for half an hour before he left. When he got home, his mother gave him a message. Maria has called the house at noon. Both she and Paige were sick.\n\nWhich sentence from Daniella's story contains an incorrect verb tense?",
+      "fields": [
+        {
+          "choices": [
+            "Ms. Hempel asked the class to do presentations on bicycle safety.",
+            "Karl, Maria, and Paige said, \"We will work together.\"",
+            "He waited for half an hour before he left.",
+            "Maria has called the house at noon."
+          ],
+          "answer": [
+            4
+          ]
+        }
+      ],
+      "explanation": "故事叙述的是过去的事。中午来电又早于回家，应写 Maria had called，而不是 has called。"
+    },
+    {
+      "id": "m1114-02",
+      "page": 2,
+      "n": 2,
+      "topic": "evidence",
+      "prompt": "Read the draft of Dara's speech.\n\nSome citizens think that their votes do not matter. They talk about how many people live in the United States. \"More than three hundred million people!\" People wonder whether one single vote can help. The answer is yes. Three hundred million votes really do add up. So don't just argue about ideas. On election day, it is important for everyone to go to the voting booth. Every vote counts.\n\nWhat sentence could Dara add to support her opinion that every vote counts?",
+      "fields": [
+        {
+          "choices": [
+            "You can volunteer to help on election day.",
+            "Citizens over the age of eighteen can vote.",
+            "Some elections are won by only a few votes.",
+            "Counting three hundred million votes is not easy."
+          ],
+          "answer": [
+            3
+          ]
+        }
+      ],
+      "explanation": "有些选举只差几票就分出胜负，这一事实直接支持“每一票都重要”。"
+    },
+    {
+      "id": "m1114-06",
+      "page": 6,
+      "n": 6,
+      "topic": "address",
+      "prompt": "Which sentence is punctuated correctly?",
+      "fields": [
+        {
+          "choices": [
+            "The coach saw you, playing soccer, Beth and she wants you to join the team.",
+            "The coach saw you playing soccer, Beth and she wants you to join the team.",
+            "The coach saw you playing soccer, Beth, and she wants you to join the team.",
+            "The coach saw you playing soccer Beth, and she wants you to join the team."
+          ],
+          "answer": [
+            3
+          ]
+        }
+      ],
+      "explanation": "Beth 是被直接称呼的人，前后需要逗号。playing soccer 与 saw you 紧密相关。"
+    },
+    {
+      "id": "m1114-18",
+      "page": 18,
+      "n": 18,
+      "topic": "transition",
+      "prompt": "Read Janessa's letter.\n\nTo whom it may concern,\n\n[1] I am writing to show my support for student uniforms. Many schools in our state require students to wear uniforms. I believe our school, Mills Middle School, should adopt this policy.\n\n[2] Students who wear uniforms are happier. They do not have to worry about the latest fashion because everyone is wearing the same thing. No one is competing to see who is dressed the best. ____, school uniforms help students get to school on time. Putting on a uniform takes less time than picking out a new outfit every day.\n\n[3] Some people argue that you can't express your own style while wearing a uniform. This is not true because students can wear their hair however they like. Students can also wear jewelry that is all their own.\n\n[4] Mills Middle School will benefit from wearing school uniforms. I hope that our school will adopt this policy for the next school year.\n\nSincerely,\nJanessa White\n\nJanessa's peer writing group suggested that she revise paragraph 2 to separate different pieces of evidence.\n\nWhich suggested revision best separates the evidence?",
+      "fields": [
+        {
+          "choices": [
+            "Likewise",
+            "As a result",
+            "Furthermore",
+            "On the other hand"
+          ],
+          "answer": [
+            3
+          ]
+        }
+      ],
+      "explanation": "先写校服减轻攀比，又写校服节约时间。Furthermore 用于补充另一条独立理由。"
+    },
+    {
+      "id": "m1114-21",
+      "page": 21,
+      "n": 21,
+      "topic": "case",
+      "prompt": "Choose the correct answer.\n\nSarah bought tickets for herself and ____.",
+      "fields": [
+        {
+          "choices": [
+            "she",
+            "I",
+            "myself",
+            "me"
+          ],
+          "answer": [
+            4
+          ]
+        }
+      ],
+      "explanation": "for 后面要接宾格。去掉 herself and 后读作 Sarah bought tickets for me。"
+    },
+    {
+      "id": "m1114-37",
+      "page": 37,
+      "n": 37,
+      "topic": "ellipsis",
+      "prompt": "Read the excerpt.\n\n\"Leonardo da Vinci <u>was a painter and inventor who created designs of the helicopter, the airplane, and even the parachute. He</u> is best known for the painting Mona Lisa.\"\n\nThis excerpt will be quoted in a research paper, and the underlined words will be left out.\n\nHow should the shortened excerpt be punctuated?",
+      "fields": [
+        {
+          "choices": [
+            "\"Leonardo da Vinci, is best known for the painting Mona Lisa.\"",
+            "\"Leonardo da Vinci; is best known for the painting Mona Lisa.\"",
+            "\"Leonardo da Vinci—is best known for the painting Mona Lisa.\"",
+            "\"Leonardo da Vinci . . . is best known for the painting Mona Lisa.\""
+          ],
+          "answer": [
+            4
+          ]
+        }
+      ],
+      "explanation": "Leonardo da Vinci 与 is best known 之间删去的原文应以省略号标明。"
+    },
+    {
+      "id": "m1114-39",
+      "page": 39,
+      "n": 39,
+      "topic": "capital",
+      "prompt": "Which sentence is capitalized correctly?",
+      "fields": [
+        {
+          "choices": [
+            "\"When she orders pizza,\" explained Darryl, \"it's always pepperoni.\"",
+            "\"I love eating in Mexican restaurants,\" added Wendy, \"Because the food is so good.\"",
+            "Enrico interjected, \"well, I'm a meat-and-potatoes person and prefer home cooking.\"",
+            "\"Give me a good plate of spaghetti and I'm happy,\" Exclaimed Cheryl."
+          ],
+          "answer": [
+            1
+          ]
+        }
+      ],
+      "explanation": "提示语 explained Darryl 插在同一句原话中间，后面的 it’s 继续用小写。"
     }
   ]
 }

@@ -12,14 +12,20 @@ def test_source_numbering_and_topic_coverage():
     topics = {topic["id"] for topic in BANK["topics"]}
     assert len(topics) == len(BANK["topics"])
     assert topics == {question["topic"] for question in BANK["questions"]}
+    seen = set()
     for question in BANK["questions"]:
-        source, number = question["id"].rsplit("-", 1)
-        assert int(number) == question["n"]
-        by_source[source].append(question["n"])
-        assert question["page"] <= question.get("endPage", question["page"])
-        if source.startswith("l"):
+        content = (question["prompt"], json.dumps(question["fields"], sort_keys=True))
+        assert content not in seen
+        seen.add(content)
+        if not question["id"].startswith("p"):
             assert (ASSETS / "original" / (question["id"] + ".webp")).is_file()
-    expected = {"p1": 43, "p2": 43, "l12": 27, "l12-hw": 16, "l34": 48, "l5": 49, "l6": 49}
+        for ref in [question, *question.get("alsoFrom", [])]:
+            source, number = ref["id"].rsplit("-", 1)
+            assert int(number) == ref["n"]
+            assert 1 <= ref["page"] <= ref.get("endPage", ref["page"])
+            by_source[source].append(ref["n"])
+    expected = {"p1": 43, "p2": 43, "l12": 27, "l12-hw": 16, "l34": 48, "l5": 49, "l6": 49,
+                "m1128": 43, "m1114": 43}
     assert set(by_source) == set(expected)
     for source, count in expected.items():
         assert sorted(by_source[source]) == list(range(1, count + 1))
@@ -101,3 +107,35 @@ def test_topic_reset_rejects_old_rounds_and_preserves_other_topics(tmp_path, mon
         client.cookies.clear()
         assert client.get(api + "/rounds").json() == {"rounds": after["rounds"]}
         assert client.get(api + "/progress").status_code == 401
+
+def test_retired_ids_keep_mastery_and_latest_review_across_upgrades_and_resets(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from api import map_sprint
+    from config import config
+    from database import database_for_data_root
+    from main import app
+
+    monkeypatch.setenv("SQLITE_DATABASE_PATH", str(tmp_path / "map.sqlite3"))
+    monkeypatch.setattr(config, "FAMILY_CHAT_PASSWORD", "map-test-family")
+    api = "/learningcenter/api/map-sprint"
+    old, current = "l5-13", "l5-08"
+    before = {"records": {old: "correct", current: "125"},
+              "reviews": {old: {"at": 100, "wrong": False}, current: {"at": 125, "wrong": True}},
+              "lastTopic": None}
+    with TestClient(app, base_url="https://testserver") as client:
+        client.post("/learningcenter/api/learning-chat/login", json={"password": "map-test-family"}).raise_for_status()
+        with database_for_data_root().transaction() as db:
+            map_sprint.write_state(db, before)
+        url = api + "/progress"
+        merged = client.get(url).json()
+        assert merged["records"] == {current: "correct"}
+        assert merged["reviews"] == {current: {"at": 125, "wrong": True}}
+        replay = {"records": {old: "correct"}, "reviews": {old: {"at": 125, "wrong": False}}}
+        assert client.post(url, json=replay).json()["reviews"] == {current: {"at": 125, "wrong": False}}
+        client.post(api + "/topics/modifier/reset", json={"round": ""}).raise_for_status()
+        cleared = client.post(url, json=replay).json()
+        assert cleared["records"] == cleared["reviews"] == {}
+        replay["rounds"] = cleared["rounds"]
+        restored = client.post(url, json=replay).json()
+        assert restored["records"] == {current: "correct"}
+        assert restored["reviews"] == {current: {"at": 125, "wrong": False}}

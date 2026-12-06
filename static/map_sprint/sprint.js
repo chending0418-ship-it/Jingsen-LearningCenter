@@ -10,7 +10,8 @@ import {createProgress} from './progress.js';
     const pool = {id: 'mistakes', title: '错题池', description: '集中练习答错的题目，答对后移出错题池。'};
     const sourceNames = {
         p1: '练习卷一', p2: '练习卷二', l12: '第一、二讲',
-        'l12-hw': '第一、二讲 · 学以致用', l34: '第三、四讲', l5: '第五讲', l6: '第六讲'
+        'l12-hw': '第一、二讲 · 学以致用', l34: '第三、四讲', l5: '第五讲', l6: '第六讲',
+        m1128: 'MAP 1128', m1114: '试卷宝 1114'
     };
     let topics = [];
     let questions = [];
@@ -52,10 +53,16 @@ import {createProgress} from './progress.js';
         return box;
     }
 
-    function source(q) {
-        const name = sourceNames[q.id.slice(0, q.id.lastIndexOf('-'))];
+    function sourceLabel(q) {
+        const prefix = q.id.slice(0, q.id.lastIndexOf('-'));
+        const name = sourceNames[prefix];
+        if (prefix === 'm1128' || prefix === 'm1114') return name + ' · PDF 第 ' + q.page + ' 页';
         const pages = q.endPage ? q.page + '–' + q.endPage : q.page;
         return name + ' · 第 ' + q.n + ' 题 · 第 ' + pages + ' 页';
+    }
+
+    function source(q) {
+        return [q, ...(q.alsoFrom || [])].map(sourceLabel).join(' ／ ');
     }
 
     const isDone = q => store.records.get(q.id) === 'correct';
@@ -179,13 +186,13 @@ import {createProgress} from './progress.js';
 
     function original(q) {
         const details = el('details');
-        details.append(el('summary', '查看讲义原题'));
+        details.append(el('summary', '查看原题图片'));
         details.addEventListener('toggle', () => {
             if (!details.open || details.querySelector('img')) return;
             const url = new URL('original/' + q.id + '.webp', assetBase);
             const img = el('img', undefined, 'original');
             img.src = url;
-            img.alt = source(q) + '的原始排版';
+            img.alt = sourceLabel(q) + '的原始排版';
             const full = el('a', '打开原图放大查看', 'text-action');
             full.href = url;
             full.target = '_blank';
@@ -268,7 +275,7 @@ import {createProgress} from './progress.js';
         form.dataset.question = q.id;
         if (active === pool) form.append(el('p', topics.find(t => t.id === q.topic).title, 'meta'));
         form.append(title, content(q.prompt));
-        if (q.id.startsWith('l')) form.append(original(q));
+        if (!q.id.startsWith('p')) form.append(original(q));
         const groups = q.fields.map(inputGroup);
         form.append(...groups.map(g => g.fieldset));
         const submit = el('button', '提交答案', 'action bg-gray-900');
