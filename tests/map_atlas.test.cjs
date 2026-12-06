@@ -1,0 +1,89 @@
+// Serve the real page and assets in a browser with isolated, synthetic progress.
+const {test, before, after} = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {chromium} = require('playwright');
+
+const assets = path.resolve(__dirname, '../static/map_sprint');
+const bank = JSON.parse(fs.readFileSync(path.join(assets, 'bank.json')));
+const base = 'http://map.test/learningcenter/english/map-sprint';
+let browser;
+
+before(async () => {
+    browser = await chromium.launch({executablePath: process.env.CHROME_PATH || undefined});
+});
+after(async () => { await browser?.close(); });
+
+async function open(page, progress) {
+    await page.route('**/*', async route => {
+        const url = new URL(route.request().url());
+        if (url.origin !== 'http://map.test') return route.abort();
+        if (url.pathname.endsWith('/progress')) {
+            return route.fulfill({status: progress ? 200 : 401, json: progress || {}});
+        }
+        if (url.pathname.endsWith('/rounds')) return route.fulfill({json: {rounds: {}}});
+        if (url.pathname.endsWith('/map-sprint')) return route.fulfill({path: path.join(assets, 'index.html')});
+        if (url.pathname.endsWith('/learning_front_theme.css')) {
+            return route.fulfill({path: path.join(assets, '../learning_front_theme.css')});
+        }
+        return route.fulfill({path: path.join(assets, path.basename(url.pathname))});
+    });
+    await page.goto(base);
+    await page.locator('.topic-row').first().waitFor();
+}
+
+test('目录按曾答对统计完成，错题按最近作答统计，定位和筛选不会改写进度', async () => {
+    const page = await browser.newPage();
+    try {
+        const topic = bank.topics[0];
+        const questions = bank.questions.filter(q => q.topic === topic.id);
+        const wrong = questions[0];
+        const time = Date.now();
+        const partial = bank.topics[1];
+        const state = {
+            records: Object.fromEntries(questions.map(q => [q.id, 'correct'])),
+            reviews: {[wrong.id]: {wrong: true, at: time}},
+            lastTopic: {id: partial.id, at: time}, rounds: {}
+        };
+        const writes = [];
+        page.on('request', r => { if (r.method() === 'POST') writes.push(r.url()); });
+        await open(page, state);
+        assert.equal(await page.locator('#finished').innerText(), '1');
+        assert.equal(await page.locator('#correct-count').innerText(), String(questions.length));
+        assert.equal(await page.locator('#mistake-count').innerText(), '1 道待复练');
+        assert.equal(await page.locator('#resume').getAttribute('href'), '#' + partial.id);
+        await page.getByRole('button', {name: '已完成', exact: true}).click();
+        assert.equal(await page.locator('.topic-row').count(), 1);
+        await page.locator('[data-locate="' + partial.id + '"]').click();
+        const row = page.locator('.topic-row.located');
+        assert.equal(await row.getAttribute('href'), '#' + partial.id);
+        assert.equal(await row.evaluate(a => a === document.activeElement), true);
+        assert.deepEqual(writes, []);
+        await row.click();
+        await page.getByRole('heading', {name: partial.title, exact: true}).waitFor();
+        await page.getByRole('link', {name: '← 返回考点目录'}).click();
+        await page.locator('a[href="#mistakes"].act').click();
+        await page.locator('[data-question="' + wrong.id + '"]').waitFor();
+    } finally { await page.close(); }
+});
+
+test('手机可展开分类、选择考点和筛查空目录，访客可找到家庭同步', async () => {
+    const page = await browser.newPage({viewport: {width: 375, height: 812}, isMobile: true, hasTouch: true});
+    try {
+        await open(page, null);
+        assert.equal(await page.locator('#finished').innerText(), '0');
+        assert.equal(await page.locator('#resume-label').innerText(), '开始练习');
+        await page.locator('.mobile-summary').first().tap();
+        assert.equal(await page.locator('.mobile-summary').first().getAttribute('aria-expanded'), 'true');
+        await page.locator('.band.open .cell').first().tap();
+        assert.equal(await page.locator('.topic-row.located').getAttribute('href'), '#' + bank.topics[0].id);
+        await page.locator('#group-select').selectOption(bank.topics.at(-1).group);
+        await page.getByRole('button', {name: '已完成', exact: true}).tap();
+        await page.getByText('此范围内还没有已完成的知识点。').waitFor();
+        await page.locator('.sync-details summary').tap();
+        await page.locator('#connect').tap();
+        assert.equal(await page.locator('#family-password').isVisible(), true);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    } finally { await page.close(); }
+});
