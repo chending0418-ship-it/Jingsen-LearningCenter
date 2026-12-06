@@ -7,6 +7,14 @@ const endpoint = new URL('../api/map-sprint/progress', document.baseURI);
 
 export function createProgress(questions, topics, notify, status) {
     const ids = new Set(questions.map(q => q.id));
+    const aliases = new Map();
+    const storageIds = new Map();
+    for (const q of questions) {
+        const former = (q.alsoFrom || []).filter(source => source.legacy).map(source => source.id);
+        storageIds.set(q.id, [q.id, ...former]);
+        for (const old of former) aliases.set(old, q.id);
+    }
+    const canonical = id => aliases.get(id) || id;
     const topicIds = new Set([...topics.map(t => t.id), 'mistakes']);
     const questionTopics = new Map(questions.map(q => [q.id, q.topic]));
     const rounds = new Map();
@@ -38,7 +46,7 @@ export function createProgress(questions, topics, notify, status) {
     }
 
     function answerKey(prefix, id) {
-        const round = rounds.get(questionTopics.get(id));
+        const round = rounds.get(questionTopics.get(canonical(id)));
         return prefix + id + (round ? '/' + round : '');
     }
 
@@ -74,9 +82,12 @@ export function createProgress(questions, topics, notify, status) {
     }
 
     function loadQuestion(id) {
-        const value = read(answerKey(legacy, id));
-        if (record(id, value, false) && value !== 'correct') review(id, {at: Number(value), wrong: true}, false);
-        review(id, parse(read(answerKey(reviewKey, id))), false);
+        for (const key of storageIds.get(id)) {
+            const value = read(answerKey(legacy, key));
+            record(id, value, false);
+            if (timestamp(Number(value))) review(id, {at: Number(value), wrong: true}, false);
+            review(id, parse(read(answerKey(reviewKey, key))), false);
+        }
     }
 
     function cachedTopic(value) {
@@ -99,8 +110,10 @@ export function createProgress(questions, topics, notify, status) {
             changed.add(id);
             for (const q of questions) {
                 if (q.topic !== id) continue;
-                remove(answerKey(legacy, q.id));
-                remove(answerKey(reviewKey, q.id));
+                for (const key of storageIds.get(q.id)) {
+                    remove(answerKey(legacy, key));
+                    remove(answerKey(reviewKey, key));
+                }
                 records.delete(q.id);
                 reviews.delete(q.id);
             }
@@ -210,11 +223,12 @@ export function createProgress(questions, topics, notify, status) {
         else {
             const prefix = [legacy, reviewKey].find(key => e.key?.startsWith(key));
             if (!prefix || !e.newValue) return;
-            const [id, token = ''] = e.key.slice(prefix.length).split('/');
-            if (token !== (rounds.get(questionTopics.get(id)) || '')) return;
+            const [raw, token = ''] = e.key.slice(prefix.length).split('/');
+            const id = canonical(raw);
+            if (token !== (rounds.get(questionTopics.get(canonical(id))) || '')) return;
             if (prefix === legacy) {
                 changed = record(id, e.newValue, false);
-                if (changed && e.newValue !== 'correct') review(id, {at: Number(e.newValue), wrong: true}, false);
+                if (timestamp(Number(e.newValue))) changed = review(id, {at: Number(e.newValue), wrong: true}, false) || changed;
             } else changed = review(id, parse(e.newValue), false);
         }
         if (changed) { dirty = true; notify(); sync(); }
