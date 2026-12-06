@@ -10,6 +10,12 @@
 - 当前公网入口：`https://jingsen.cc/learningcenter/`。
 
 
+## 2026-12-07 MAP 模拟考试生产发布与验收
+
+- [PR #94](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/94) 经授权合并上线。功能验证提交为 `173e33b8f34e72c6c7fed3e05c985712a95be293`，PR 最终提交为 `6799b781bf37d205d21c65b4c5318c9ec1a485bb`。核对 GitHub 合并提交 `f99df4049886873f59553172b121764d7ad75618` 的双亲和文件树，重启后生产 HEAD 与其一致。
+- 按安全流程停写并备份至 `/www/wwwroot/learningcenter/backups/releases/20261207-000928-3739179`，快照含 141 项文件。环境、活动及归档词库、SQLite 结构和全部应用状态与发布前一致，完整性与外键检查均通过；无新增迁移。内外网健康检查通过。
+- 从公网 MAP 突击目录实际进入模拟考试，独立手机和桌面浏览器会话验证 43 题去重、跳题改答、刷新续答、漏答交卷确认、换卷与错题解析。实测 41 对、1 错、1 漏为 287 分，全对 301 分，全漏 0 分。模拟作答未向家庭练习接口提交数据。需要回退时通过撤回 PR 恢复原入口和路由，保留家庭练习记录。
+
 ## 2026-12-07 MAP 突击增加 43 题模拟考试
 
 - [功能 PR #94](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/94) 的功能验证提交为 `173e33b8f34e72c6c7fed3e05c985712a95be293`。
