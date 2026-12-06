@@ -24,8 +24,8 @@ test('each paper respects topic quotas and every topic receives its exact long-r
             first = false;
             return (offset + 0.5) / total;
         });
-        assert.equal(ids.length, 43);
-        assert.equal(new Set(ids).size, 43);
+        assert.equal(ids.length, 25);
+        assert.equal(new Set(ids).size, 25);
         const counts = topicCounts(ids.map(id => byId.get(id)));
         for (const [topic, size] of topics) {
             const count = counts.get(topic) || 0;
@@ -37,17 +37,18 @@ test('each paper respects topic quotas and every topic receives its exact long-r
     for (const [topic, size] of topics) assert.equal(sum.get(topic), PAPER_SIZE * size);
 });
 
-test('draws support a 43-question bank and vary the picked questions and order', () => {
-    assert.throws(() => drawPaper(questions.slice(0, 42)));
-    const small = questions.slice(0, 43);
+test('draws support a 25-question bank and vary the picked questions and order', () => {
+    assert.throws(() => drawPaper(questions.slice(0, 24)));
+    const small = questions.slice(0, 25);
     assert.deepEqual(new Set(drawPaper(small)), new Set(small.map(q => q.id)));
     const first = drawPaper(questions, () => 0.1);
     const second = drawPaper(questions, () => 0.9);
     assert.notDeepEqual(new Set(first), new Set(second));
 });
 
-test('every field must be correct to earn the seven points for one question', () => {
-    assert.equal(POINTS * PAPER_SIZE, 301);
+test('every field must be correct to earn the ten points for one question', () => {
+    assert.equal(POINTS, 10);
+    assert.equal(POINTS * PAPER_SIZE, 250);
     assert.equal(responseIsCorrect({text: 'Monday'}, ' MONDAY '), true);
     const multi = {answer: [1, 3]};
     assert.equal(responseIsCorrect(multi, [1]), false);
