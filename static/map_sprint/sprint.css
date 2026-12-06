@@ -18,8 +18,9 @@ h2, h3, p { margin: 0; }
 .group-heading h3 { margin: 0; font-size: 1.15rem; }
 .group-progress { color: var(--learn-muted); font-size: .94rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .topic-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1px; border: 1px solid var(--learn-line); background: var(--learn-line); }
-.topic-grid a { display: flex; flex-direction: column; justify-content: space-between; gap: .6rem; min-height: 78px; padding: .85rem 1rem; background: white; color: var(--learn-ink) !important; text-decoration: none; }
-.topic-grid a:hover { background: var(--learn-paper); }
+.topic-grid a { display: flex; flex-direction: column; justify-content: space-between; gap: .6rem; min-height: 78px; padding: .85rem 1rem; background: #fff0dd; color: var(--learn-ink) !important; text-decoration: none; }
+.topic-grid a.is-complete { background: #def3e4; }
+.topic-grid a:hover strong { text-decoration: underline; }
 .topic-grid span { color: var(--learn-muted); font-size: .85rem; }
 .return, .text-action { display: inline-flex; align-items: center; min-height: 44px; }
 .work { margin: 0 auto; }
