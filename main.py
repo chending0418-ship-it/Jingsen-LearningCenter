@@ -195,6 +195,12 @@ async def serve_map_sprint():
     return serve_static_file("static/map_sprint/index.html", "MAP sprint not found")
 
 
+@app.get("/english/map-mock")
+@app.get(f"{BASE_PATH}/english/map-mock")
+async def serve_map_mock():
+    return serve_static_file("static/map_sprint/mock.html", "MAP mock exam not found")
+
+
 map_sprint_assets = StaticFiles(directory=Path(__file__).resolve().parent / "static" / "map_sprint")
 app.mount("/static/map_sprint", map_sprint_assets, name="map-sprint-assets")
 app.mount(f"{BASE_PATH}/static/map_sprint", map_sprint_assets, name="prefixed-map-sprint-assets")
