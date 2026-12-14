@@ -343,18 +343,13 @@ class LearningTodoService:
             }
 
     def _all_tasks_unlocked(self) -> List[Dict[str, Any]]:
-        tasks: List[Dict[str, Any]] = []
-        for month in self._month_names_unlocked():
-            tasks.extend(self._month_payload_unlocked(month)["tasks"])
-        return tasks
+        return self._repository.task_rows()
 
     def _find_task_unlocked(self, task_id: str) -> tuple[Dict[str, Any], str]:
-        for month in self._month_names_unlocked():
-            payload = self._month_payload_unlocked(month)
-            for task in payload["tasks"]:
-                if task.get("id") == task_id:
-                    return task, month
-        raise TodoDataError("任务不存在")
+        rows = self._repository.task_rows(task_id=task_id)
+        if not rows:
+            raise TodoDataError("任务不存在")
+        return rows[0], self._month_key(rows[0]["planned_date"])
 
     def _write_task_unlocked(
         self, task: Dict[str, Any], previous_month: Optional[str] = None,
@@ -462,8 +457,9 @@ class LearningTodoService:
             result["overdue_days"] = 0
         return result
 
-    def _public_task_unlocked(self, task: Dict[str, Any]) -> Dict[str, Any]:
-        result = self._enrich_task_unlocked(task)
+    @staticmethod
+    def public_task(task: dict) -> dict:
+        result = dict(task)
         for private_key in (
             "parent_note",
             "history",
@@ -576,18 +572,19 @@ class LearningTodoService:
         digest = hashlib.sha256(f"{template_id}:{occurrence_date}".encode("utf-8")).hexdigest()[:24]
         return f"task_{digest}"
 
-    def _ensure_templates_through_unlocked(self, through: date, templates: List[Dict[str, Any]]) -> int:
+    def _ensure_templates_through_unlocked(
+        self, through: date, templates: List[Dict[str, Any]], tasks: Optional[list[dict]] = None,
+    ) -> int:
         templates = [row for row in templates if row.get("active", True)]
         if not templates:
             return 0
-        all_tasks = self._all_tasks_unlocked()
+        all_tasks = tasks if tasks is not None else self._repository.task_rows(include_history=False)
         existing = {
             (task.get("template_id"), task.get("occurrence_key")): task
             for task in all_tasks
             if task.get("template_id") and task.get("occurrence_key")
         }
         created: List[Dict[str, Any]] = []
-        reactivated: List[Dict[str, Any]] = []
         for template in templates:
             # A memory curve has at most six instances, even when scheduled far in advance.
             template_through = date.max if template["repeat"] == "memory_curve" else through
@@ -612,11 +609,13 @@ class LearningTodoService:
                 )
                 created.append(task)
                 existing[key] = task
-        if created or reactivated:
-            self._write_tasks_grouped_unlocked([*created, *reactivated])
+        if created:
+            self._write_tasks_grouped_unlocked(created)
+            if tasks is not None:
+                tasks.extend(created)
         return len(created)
 
-    def _backup_locked(self, reason: str) -> Dict[str, Any]:
+    def _backup_locked(self, reason: str, tasks: Optional[list[dict]] = None) -> Dict[str, Any]:
         safe_reason = re.sub(r"[^a-zA-Z0-9_-]+", "-", reason).strip("-") or "manual"
         stamp = self._local_now().strftime("%Y%m%d-%H%M%S-%f")
         filename = f"{stamp}-{safe_reason}.zip"
@@ -624,9 +623,21 @@ class LearningTodoService:
         fd, temporary = tempfile.mkstemp(prefix=".tmp-backup-", suffix=".zip", dir=str(self.backups_dir))
         os.close(fd)
         try:
-            with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            by_month: dict[str, list] = {}
+            if tasks is None:
+                tasks = self._all_tasks_unlocked()
+            for task in tasks:
+                by_month.setdefault(task["planned_date"][:7], []).append(task)
+            with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1) as archive:
                 for path in self._managed_json_paths_unlocked():
-                    archive.writestr(path.relative_to(self.data_dir).as_posix(), json.dumps(self._read_json(path, {}), ensure_ascii=False, indent=2) + "\n")
+                    if path.parent == self.tasks_dir:
+                        payload = {"version": 1, "month": path.stem, "tasks": by_month[path.stem]}
+                    else:
+                        payload = self._read_json(path, {})
+                    archive.writestr(
+                        path.relative_to(self.data_dir).as_posix(),
+                        json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n",
+                    )
                 archive.writestr(
                     "backup-metadata.json",
                     json.dumps(
@@ -661,10 +672,13 @@ class LearningTodoService:
 
     def list_backups(self) -> List[Dict[str, Any]]:
         with self._guard():
-            return [
-                self._backup_info(path)
-                for path in sorted(self.backups_dir.glob("*.zip"), key=lambda item: item.stat().st_mtime, reverse=True)
-            ]
+            return self._list_backups_unlocked()
+
+    def _list_backups_unlocked(self) -> list[dict]:
+        return [
+            self._backup_info(path)
+            for path in sorted(self.backups_dir.glob("*.zip"), key=lambda item: item.stat().st_mtime, reverse=True)
+        ]
 
     def restore_backup(self, backup_name: str) -> Dict[str, Any]:
         if Path(backup_name).name != backup_name:
@@ -834,11 +848,14 @@ class LearningTodoService:
 
     def list_subjects(self, include_disabled: bool = True) -> List[Dict[str, Any]]:
         with self._guard():
-            subjects = self._subjects_unlocked()["subjects"]
-            if not include_disabled:
-                subjects = [row for row in subjects if row.get("enabled", True)]
-            ordered = sorted(subjects, key=lambda row: (row.get("sort_order", 0), row.get("created_at", "")))
-            return [{**row, "display_color": subject_display_color(row)} for row in ordered]
+            return self._list_subjects_unlocked(include_disabled)
+
+    def _list_subjects_unlocked(self, include_disabled: bool = True) -> list[dict]:
+        subjects = self._subjects_unlocked()["subjects"]
+        if not include_disabled:
+            subjects = [row for row in subjects if row.get("enabled", True)]
+        ordered = sorted(subjects, key=lambda row: (row.get("sort_order", 0), row.get("created_at", "")))
+        return [{**row, "display_color": subject_display_color(row)} for row in ordered]
 
     def create_subject(self, name: str, color: str, sort_order: Optional[int] = None) -> Dict[str, Any]:
         with self._guard():
@@ -1028,13 +1045,15 @@ class LearningTodoService:
                 raise TodoDataError("重复任务模板不存在")
             return template
 
-    def _materialize_default_horizon_unlocked(self, requested_end: Optional[str] = None) -> List[Dict[str, Any]]:
+    def _materialize_default_horizon_unlocked(
+        self, requested_end: Optional[str] = None, *, tasks: Optional[list[dict]] = None,
+    ) -> List[Dict[str, Any]]:
         settings = self._settings_unlocked()
         horizon = self._parse_date(self.today()) + timedelta(days=int(settings["recurrence_horizon_days"]))
         if requested_end:
             horizon = max(horizon, self._parse_date(requested_end))
         templates = self._templates_unlocked()["templates"]
-        self._ensure_templates_through_unlocked(horizon, templates)
+        self._ensure_templates_through_unlocked(horizon, templates, tasks)
         return templates
 
     def list_tasks(
@@ -1047,8 +1066,8 @@ class LearningTodoService:
         include_inactive: bool = False,
     ) -> List[Dict[str, Any]]:
         with self._guard():
-            templates = self._materialize_default_horizon_unlocked(to_date)
             tasks = self._all_tasks_unlocked()
+            templates = self._materialize_default_horizon_unlocked(to_date, tasks=tasks)
             if not include_inactive:
                 tasks = [task for task in tasks if self._is_active(task)]
             if from_date:
@@ -1270,12 +1289,15 @@ class LearningTodoService:
             refreshed, _ = self._find_task_unlocked(task_id)
             return self._enrich_task_unlocked(refreshed)
 
-    def _change_completion(self, task_id: str, completed: bool) -> Dict[str, Any]:
+    def _change_completion(self, task_id: str, completed: bool, *, return_today: bool = False) -> dict:
         with self._guard():
-            task, month = self._find_task_unlocked(task_id)
+            task, _ = self._find_task_unlocked(task_id)
             if not self._is_active(task):
                 raise TodoDataError("已取消或作废的任务不能修改完成状态")
-            self._backup_locked("before-task-completion")
+            # Reuse the pre-write backup rows for the child response under the same lock.
+            tasks = self._all_tasks_unlocked() if return_today else None
+            self._backup_locked("before-task-completion", tasks)
+            previous_history_size = len(task["history"])
             now = self._now()
             if completed:
                 if not task.get("completed_at"):
@@ -1290,8 +1312,16 @@ class LearningTodoService:
                     self._event(task, "completion-undone", now, previous_completed_at=previous)
             task["updated_at"] = now
             task["version"] = int(task.get("version", 1)) + 1
-            self._write_task_unlocked(task, month)
-            return self._enrich_task_unlocked(task)
+            if tasks is not None:
+                tasks = [task if row["id"] == task_id else row for row in tasks]
+                result = self._today_payload_unlocked(tasks)
+            else:
+                result = self._enrich_task_unlocked(task)
+            self._repository.update_task_progress(task, previous_history_size)
+            return result
+
+    def change_completion_today(self, task_id: str, completed: bool) -> dict:
+        return self._change_completion(task_id, completed, return_today=True)
 
     def complete_task(self, task_id: str) -> Dict[str, Any]:
         return self._change_completion(task_id, True)
@@ -1302,7 +1332,7 @@ class LearningTodoService:
     def grant_task_reward(self, task_id: str) -> Dict[str, Any]:
         """家长确认任务奖励；奖励点数在发放时固化，重复请求不会重复加分。"""
         with self._guard():
-            task, month = self._find_task_unlocked(task_id)
+            task, _ = self._find_task_unlocked(task_id)
             if not self._is_active(task):
                 raise TodoDataError("已取消或作废的任务不能发放奖励")
             if not task.get("completed_at"):
@@ -1330,7 +1360,7 @@ class LearningTodoService:
                 reward_goal=reward_goal,
                 reward_awarded_points=reward_points,
             )
-            self._write_task_unlocked(task, month)
+            self._repository.update_task_progress(task, len(task["history"]) - 1)
             return self._enrich_task_unlocked(task)
 
     def void_task(self, task_id: str, scope: str = "this", lifecycle: str = "voided") -> Dict[str, Any]:
@@ -1435,32 +1465,44 @@ class LearningTodoService:
             return [self._enrich_task_unlocked(row) for row in copies]
 
     def today_payload(self) -> Dict[str, Any]:
-        today = self.today()
         with self._guard():
-            self._materialize_default_horizon_unlocked(today)
-            all_tasks = self._all_tasks_unlocked()
-            active = [row for row in all_tasks if self._is_active(row)]
-            overdue = [row for row in active if row["planned_date"] < today and not row.get("completed_at")]
-            pending = [row for row in active if row["planned_date"] == today and not row.get("completed_at")]
-            completed = [row for row in active if row.get("completed_local_date") == today]
-            key = lambda row: (row["planned_date"], row.get("created_at", ""), row["id"])
-            return {
-                "server_date": today,
-                "timezone": self.timezone_name,
-                "overdue_tasks": [self._public_task_unlocked(row) for row in sorted(overdue, key=key)],
-                "today_pending_tasks": [self._public_task_unlocked(row) for row in sorted(pending, key=key)],
-                "today_completed_tasks": [
-                    self._public_task_unlocked(row)
-                    for row in sorted(completed, key=lambda item: item.get("completed_at", ""), reverse=True)
-                ],
-                "reward": self._reward_summary_unlocked(all_tasks),
-            }
+            return self._today_payload_unlocked(self._repository.task_rows(include_history=False))
 
-    def _reward_summary_unlocked(self, all_tasks: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+    def _today_payload_unlocked(self, all_tasks: list[dict]) -> dict:
+        today = self.today()
+        templates = self._materialize_default_horizon_unlocked(today, tasks=all_tasks)
+        templates_by_id = {row["id"]: row for row in templates}
+        subjects = self._subject_map_unlocked()
+
+        def public(row: dict) -> dict:
+            return self.public_task(self._enrich_task(
+                row, subjects.get(row.get("subject_id"), {}), templates_by_id.get(row.get("template_id")),
+            ))
+
+        active = [row for row in all_tasks if self._is_active(row)]
+        overdue = [row for row in active if row["planned_date"] < today and not row.get("completed_at")]
+        pending = [row for row in active if row["planned_date"] == today and not row.get("completed_at")]
+        completed = [row for row in active if row.get("completed_local_date") == today]
+        key = lambda row: (row["planned_date"], row.get("created_at", ""), row["id"])
+        return {
+            "server_date": today,
+            "timezone": self.timezone_name,
+            "overdue_tasks": [public(row) for row in sorted(overdue, key=key)],
+            "today_pending_tasks": [public(row) for row in sorted(pending, key=key)],
+            "today_completed_tasks": [
+                public(row) for row in sorted(completed, key=lambda item: item.get("completed_at", ""), reverse=True)
+            ],
+            "reward": self._reward_summary_unlocked(all_tasks),
+        }
+
+    def _reward_summary_unlocked(
+        self, all_tasks: Optional[List[Dict[str, Any]]] = None, *, transactions: Optional[list[dict]] = None,
+    ) -> Dict[str, Any]:
         """按计划日计算积分；无任务日不加分也不中断。"""
         all_tasks = all_tasks if all_tasks is not None else self._all_tasks_unlocked()
         today = self.today()
-        transactions = self._points_ledger_unlocked()["transactions"]
+        if transactions is None:
+            transactions = self._points_ledger_unlocked()["transactions"]
         streak_correction_dates: set[str] = set()
         for transaction in transactions:
             if transaction.get("type") != "correction":
@@ -1560,20 +1602,65 @@ class LearningTodoService:
 
     def reward_summary(self) -> Dict[str, Any]:
         with self._guard():
-            self._materialize_default_horizon_unlocked(self.today())
-            return self._reward_summary_unlocked()
+            tasks = self._repository.task_rows(include_history=False)
+            self._materialize_default_horizon_unlocked(tasks=tasks)
+            return self._reward_summary_unlocked(tasks)
 
     def points_account(self) -> Dict[str, Any]:
         """返回积分余额和仅供家长查看的支出流水。"""
         with self._guard():
-            self._materialize_default_horizon_unlocked(self.today())
-            summary = self._reward_summary_unlocked()
-            transactions = sorted(
-                self._points_ledger_unlocked()["transactions"],
-                key=lambda row: (row.get("created_at", ""), row.get("id", "")),
-                reverse=True,
+            tasks = self._repository.task_rows(include_history=False)
+            self._materialize_default_horizon_unlocked(tasks=tasks)
+            return self._points_account_unlocked(tasks)
+
+    def _points_account_unlocked(self, tasks: list[dict]) -> dict:
+        ledger = self._points_ledger_unlocked()["transactions"]
+        summary = self._reward_summary_unlocked(tasks, transactions=ledger)
+        transactions = sorted(
+            ledger,
+            key=lambda row: (row.get("created_at", ""), row.get("id", "")),
+            reverse=True,
+        )
+        return {**summary, "transactions": transactions}
+
+    def admin_dashboard(self) -> dict:
+        """One consistent snapshot for all admin tabs. Detailed history stays on the task API."""
+        with self._guard():
+            today = self._parse_date(self.today())
+            tasks = self._repository.task_rows(include_history=False)
+            templates = self._materialize_default_horizon_unlocked(tasks=tasks)
+            by_id = {row["id"]: row for row in templates}
+            fields = (
+                "id", "title", "subject_id", "planned_date", "version", "completed_local_date",
+                "description", "parent_note", "template_id", "repeat", "repeat_weekdays", "end_date",
+                "reward_goal", "reward_points", "reward_granted_at", "reward_awarded_points",
             )
-            return {**summary, "transactions": transactions}
+            active = sorted(
+                (row for row in tasks if self._is_active(row)),
+                key=lambda row: (row["planned_date"], row.get("created_at", ""), row["id"]),
+            )
+            items = []
+            for row in active:
+                item = {key: row[key] for key in fields if row.get(key) not in (None, "", [])}
+                template = by_id.get(row.get("template_id"))
+                if template:
+                    for key in ("repeat", "repeat_weekdays", "end_date"):
+                        item[key] = template.get(key, row.get(key))
+                items.append(item)
+            periods = {"week": (today - timedelta(days=today.weekday())).isoformat(), "month": today.isoformat()[:7]}
+            reports = self._reports_unlocked()["reports"]
+            return {
+                "server_date": today.isoformat(),
+                "tasks": items,
+                "subjects": self._list_subjects_unlocked(),
+                "points": self._points_account_unlocked(tasks),
+                "backups": self._list_backups_unlocked(),
+                "comments": {
+                    kind: next((r.get("comment", "") for r in reports
+                                if r.get("period_type") == kind and r.get("period_key") == key), "")
+                    for kind, key in periods.items()
+                },
+            }
 
     def spend_points(self, points: int, purpose: str) -> Dict[str, Any]:
         """登记一次积分兑换；支出不得超过提交时的可用余额。"""
@@ -1923,10 +2010,12 @@ class LearningTodoService:
 
 
 _learning_todo_service: Optional[LearningTodoService] = None
+_service_init_lock = threading.Lock()
 
 
 def get_learning_todo_service() -> LearningTodoService:
     global _learning_todo_service
-    if _learning_todo_service is None:
-        _learning_todo_service = LearningTodoService()
+    with _service_init_lock:
+        if _learning_todo_service is None:
+            _learning_todo_service = LearningTodoService()
     return _learning_todo_service

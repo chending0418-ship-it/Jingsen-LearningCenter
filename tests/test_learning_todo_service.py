@@ -726,3 +726,67 @@ def test_list_tasks_reuses_subject_and_template_reads(service, monkeypatch):
     assert service.list_tasks() == expected
     for read in reads.values():
         read.assert_called_once_with()
+
+
+def test_today_dashboard_and_rewards_skip_history_and_per_task_queries(service, monkeypatch):
+    service.create_task({
+        "title": "复习", "subject_id": "sub_math", "planned_date": "2026-06-01",
+        "repeat": "daily", "end_date": "2026-09-30",
+    })
+    queries = []
+    connect = service._database.connect
+
+    def traced_connect():
+        conn = connect()
+        conn.set_trace_callback(queries.append)
+        return conn
+
+    monkeypatch.setattr(service._database, "connect", traced_connect)
+    for read in (service.today_payload, service.reward_summary, service.admin_dashboard):
+        queries.clear()
+        read()
+        assert sum("FROM todo_tasks" in query for query in queries) == 1
+        assert not any("todo_task_history" in query for query in queries)
+        assert sum("FROM todo_subjects" in query for query in queries) <= 1
+        assert sum("FROM todo_templates" in query for query in queries) == 1
+
+
+def test_single_task_write_keeps_history_and_restorable_pre_write_backup(service, monkeypatch):
+    task = service.create_task({
+        "title": "复习", "subject_id": "sub_math", "planned_date": "2026-07-28",
+        "repeat": "daily", "end_date": "2026-08-02", "parent_note": "仅家长",
+    })
+    original = service.list_tasks()
+    with monkeypatch.context() as patch:
+        patch.setattr(service._repository, "replace_tasks", Mock(side_effect=AssertionError("rewrote month")))
+        result = service.change_completion_today(task["id"], True)
+        assert result == service.today_payload()
+        assert result["reward"]["today_completed"]
+        backup = service.list_backups()[0]["name"]
+        service.change_completion_today(task["id"], True)
+        assert service.change_completion_today(task["id"], False) == service.today_payload()
+    updated = service.list_tasks()
+    assert updated[1:] == original[1:]
+    assert [event["type"] for event in updated[0]["history"]] == ["created", "completed", "completion-undone"]
+    service.restore_backup(backup)
+    assert service.list_tasks() == original
+
+
+def test_progress_and_event_rollback_together(service, monkeypatch):
+    task = service.create_task({"title": "复习", "subject_id": "sub_math", "planned_date": "2026-07-28"})
+    monkeypatch.setattr(service._repository, "_insert_task_event", Mock(side_effect=RuntimeError("failed")))
+    with pytest.raises(RuntimeError, match="failed"):
+        service.change_completion_today(task["id"], True)
+    assert service.get_task(task["id"]) == task
+
+
+def test_read_snapshot_includes_new_occurrence_without_second_read(service):
+    service.update_settings({"recurrence_horizon_days": 1})
+    service.create_task({
+        "title": "每天复习", "subject_id": "sub_math", "planned_date": "2026-07-28", "repeat": "daily",
+    })
+    service.today_provider = lambda: date(2026, 8, 1)
+    payload = service.today_payload()
+    assert len(payload["overdue_tasks"]) == 4
+    assert [task["planned_date"] for task in payload["today_pending_tasks"]] == ["2026-08-01"]
+    assert len(service.admin_dashboard()["tasks"]) == 6

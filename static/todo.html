@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#F4F1E8">
     <meta name="robots" content="noindex, nofollow">
     <title>Learning Todo - Jingsen Learning Center</title>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
     <style>
         :root {
             --paper: #F4F1E8;
@@ -364,7 +364,14 @@
         .check-button svg { width: 22px; height: 22px; stroke-width: 2.6; }
         .check-button.checked { border-color: var(--teal); background: var(--teal); color: #fff; }
         .check-button.checked:hover { border-color: var(--danger); background: var(--danger); }
-        .check-button:disabled { cursor: wait; opacity: .55; }
+        .check-button:disabled { cursor: wait; opacity: .75; }
+        .check-button:disabled svg { display: none; }
+        .check-button:disabled::before {
+            content: ""; width: 16px; height: 16px; border: 2px solid var(--teal);
+            border-top-color: transparent; border-radius: 50%; animation: saving .65s linear infinite;
+        }
+        .check-button.checked:disabled::before { border-color: white; border-top-color: transparent; }
+        @keyframes saving { to { transform: rotate(360deg); } }
 
         .task-main { min-width: 0; }
         .task-topline { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-bottom: 8px; }
@@ -769,6 +776,9 @@
 
         let state = { serverDate: '', overdue: [], pending: [], completed: [], reward: null };
         const demoRewardBase = { completionPoints: 6, bonusPoints: 12, spentPoints: 5, currentStreak: 3 };
+        const savingTasks = new Set();
+        let saveQueue = Promise.resolve();
+        let rewardRevision = 0;
         let undoContext = null;
         let undoTimer = null;
 
@@ -885,6 +895,15 @@
             };
         }
 
+        async function fetchToday() {
+            const response = await fetch(withBasePath('/api/todo/today'), {
+                headers: { 'Accept': 'application/json' },
+                cache: 'no-store'
+            });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            return response.json();
+        }
+
         async function loadTasks() {
             setLoading(true);
             try {
@@ -892,12 +911,7 @@
                     await new Promise(resolve => setTimeout(resolve, 260));
                     buildDemoState();
                 } else {
-                    const response = await fetch(withBasePath('/api/todo/today'), {
-                        headers: { 'Accept': 'application/json' },
-                        cache: 'no-store'
-                    });
-                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                    normalizePayload(await response.json());
+                    normalizePayload(await fetchToday());
                 }
                 render();
                 setLoading(false);
@@ -945,8 +959,8 @@
                 : '';
             const actionName = isCompleted ? `取消完成：${escapeHtml(task.title)}` : `完成任务：${escapeHtml(task.title)}`;
             const actionHandler = isCompleted
-                ? `uncompleteTask('${escapeHtml(task.id)}', this)`
-                : `completeTask('${escapeHtml(task.id)}', '${section}', this)`;
+                ? `saveCompletion('${escapeHtml(task.id)}', false, this)`
+                : `saveCompletion('${escapeHtml(task.id)}', true, this)`;
             const rewardPoints = Number(task.reward_points || 0);
             const hasReward = Boolean(String(task.reward_goal || '').trim()) && rewardPoints > 0;
             const rewardState = task.reward_granted_at
@@ -963,6 +977,7 @@
                     <button
                         class="check-button ${isCompleted ? 'checked' : ''}"
                         type="button"
+                        ${savingTasks.has(task.id) ? 'disabled aria-busy="true"' : ''}
                         aria-label="${actionName}"
                         aria-pressed="${isCompleted ? 'true' : 'false'}"
                         title="${isCompleted ? '取消完成状态' : '标记为完成'}"
@@ -1050,43 +1065,69 @@
             document.getElementById('reward-message').textContent = message;
         }
 
-        function findAndRemoveTask(taskId, section) {
-            const list = section === 'overdue' ? state.overdue : state.pending;
-            const index = list.findIndex(task => task.id === taskId);
-            if (index < 0) return null;
-            return list.splice(index, 1)[0];
+        function updateDemoTask(taskId, completed) {
+            for (const list of [state.overdue, state.pending, state.completed]) {
+                const index = list.findIndex(task => task.id === taskId);
+                if (index < 0) continue;
+                const [task] = list.splice(index, 1);
+                task.completed_at = completed ? new Date().toISOString() : null;
+                task.completed_local_date = completed ? state.serverDate : null;
+                if (completed) state.completed.unshift(task);
+                else if (task.planned_date < state.serverDate) state.overdue.unshift(task);
+                else state.pending.unshift(task);
+                return;
+            }
         }
 
-        async function completeTask(taskId, section, button) {
-            if (button.disabled) return;
+        function saveCompletion(taskId, completed, button, fromToast = false) {
+            if (button.disabled || savingTasks.has(taskId)) return;
+            savingTasks.add(taskId);
+            rewardRevision++;
             button.disabled = true;
-            try {
-                if (DEMO_MODE) {
-                    await new Promise(resolve => setTimeout(resolve, 220));
-                    const task = findAndRemoveTask(taskId, section);
-                    if (!task) return;
-                    task.completed_at = new Date().toISOString();
-                    task.completed_local_date = state.serverDate;
-                    task.demo_origin = section;
-                    state.completed.unshift(task);
-                    undoContext = { taskId, section };
-                } else {
-                    const response = await fetch(withBasePath(`/api/todo/tasks/${encodeURIComponent(taskId)}/complete`), {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({})
-                    });
-                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                    undoContext = { taskId, section };
-                    await loadTasks();
+            button.setAttribute('aria-busy', 'true');
+            if (fromToast) render();
+
+            // Apply server snapshots in click order, including rapid taps on different tasks.
+            saveQueue = saveQueue.then(async () => {
+                try {
+                    if (DEMO_MODE) {
+                        updateDemoTask(taskId, completed);
+                    } else {
+                        const action = completed ? 'complete' : 'undo-completion';
+                        const path = `/api/todo/tasks/${encodeURIComponent(taskId)}/${action}?return_today=true`;
+                        const response = await fetch(withBasePath(path), { method: 'POST' });
+                        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                        const payload = await response.json();
+                        // Older servers return just the changed task.
+                        normalizePayload(payload.server_date ? payload : await fetchToday());
+                    }
+                    if (completed) {
+                        undoContext = { taskId };
+                        showUndoToast();
+                    } else if (fromToast) {
+                        clearTimeout(undoTimer);
+                        undoContext = null;
+                        document.getElementById('undo-toast').classList.remove('visible');
+                    } else {
+                        showInfoToast('已取消完成', '任务已重新放回待完成列表');
+                    }
+                } catch (error) {
+                    console.error('Failed to update task:', error);
+                    // The server might already have committed a write whose response was lost.
+                    try {
+                        normalizePayload(await fetchToday());
+                        showInfoToast('保存时连接异常', '已重新同步，请核对任务状态');
+                    } catch {
+                        showInfoToast('暂时无法同步', '请检查网络后刷新页面');
+                    }
+                } finally {
+                    savingTasks.delete(taskId);
+                    button.disabled = false;
+                    button.removeAttribute('aria-busy');
+                    render();
                 }
-                render();
-                showUndoToast();
-            } catch (error) {
-                console.error('Failed to complete task:', error);
-                button.disabled = false;
-                window.alert('暂时无法完成任务，请稍后重试。');
-            }
+            });
+            return saveQueue;
         }
 
         function showUndoToast() {
@@ -1113,82 +1154,24 @@
             undoTimer = setTimeout(() => toast.classList.remove('visible'), 3200);
         }
 
-        async function uncompleteTask(taskId, button) {
-            if (button.disabled) return;
-            button.disabled = true;
-            try {
-                if (DEMO_MODE) {
-                    await new Promise(resolve => setTimeout(resolve, 180));
-                    const index = state.completed.findIndex(task => task.id === taskId);
-                    if (index < 0) return;
-                    const task = state.completed.splice(index, 1)[0];
-                    task.completed_at = null;
-                    task.completed_local_date = null;
-                    if (task.planned_date < state.serverDate) state.overdue.unshift(task);
-                    else state.pending.unshift(task);
-                } else {
-                    const response = await fetch(withBasePath(`/api/todo/tasks/${encodeURIComponent(taskId)}/undo-completion`), {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({})
-                    });
-                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                    await loadTasks();
-                }
-                render();
-                showInfoToast('已取消完成', '任务已重新放回待完成列表');
-            } catch (error) {
-                console.error('Failed to uncomplete task:', error);
-                button.disabled = false;
-                window.alert('暂时无法取消完成，请稍后重试。');
-            }
-        }
-
-        async function undoLastCompletion() {
-            if (!undoContext) return;
-            const context = { ...undoContext };
-            const button = document.getElementById('undo-button');
-            button.disabled = true;
-            try {
-                if (DEMO_MODE) {
-                    await new Promise(resolve => setTimeout(resolve, 180));
-                    const index = state.completed.findIndex(task => task.id === context.taskId);
-                    if (index >= 0) {
-                        const task = state.completed.splice(index, 1)[0];
-                        task.completed_at = null;
-                        task.completed_local_date = null;
-                        if (context.section === 'overdue') state.overdue.unshift(task);
-                        else state.pending.unshift(task);
-                    }
-                } else {
-                    const response = await fetch(withBasePath(`/api/todo/tasks/${encodeURIComponent(context.taskId)}/undo-completion`), {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({})
-                    });
-                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                    await loadTasks();
-                }
-                document.getElementById('undo-toast').classList.remove('visible');
-                undoContext = null;
-                render();
-            } catch (error) {
-                console.error('Failed to undo task:', error);
-                window.alert('撤销失败，请稍后重试。');
-            } finally {
-                button.disabled = false;
+        function undoLastCompletion() {
+            if (undoContext) {
+                saveCompletion(undoContext.taskId, false, document.getElementById('undo-button'), true);
             }
         }
 
         async function refreshReward() {
-            if (DEMO_MODE || document.hidden) return;
+            if (DEMO_MODE || document.hidden || savingTasks.size || !state.serverDate) return;
+            const revision = ++rewardRevision;
             try {
                 const response = await fetch(withBasePath('/api/todo/reward'), {
                     headers: { 'Accept': 'application/json' },
                     cache: 'no-store'
                 });
                 if (!response.ok) return;
-                state.reward = await response.json();
+                const reward = await response.json();
+                if (revision !== rewardRevision) return;
+                state.reward = reward;
                 renderReward();
             } catch (error) {
                 console.debug('Reward refresh skipped:', error);
