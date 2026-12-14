@@ -6,7 +6,7 @@
     <meta name="robots" content="noindex, nofollow">
     <meta name="theme-color" content="#F6F7F4">
     <title>Todo 管理 - Jingsen Learning Center</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
     <style>
         :root {
             --bg: #F3F4F0;
@@ -760,7 +760,8 @@
             *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
         }
     </style>
-    <link rel="stylesheet" href="/static/admin_learning_theme.css">
+    <!-- The shared theme imports remote fonts. Keep the inline Todo layout usable while it loads. -->
+    <link rel="stylesheet" href="/static/admin_learning_theme.css" media="print" onload="this.media='all'">
 </head>
 <body class="learning-admin todo-admin-page">
     <main class="app-shell">
@@ -1298,43 +1299,32 @@
         async function loadAdminData() {
             if (DEMO_MODE) {
                 seedDemoData();
-                renderAll();
+                renderCurrentView();
                 return;
             }
             try {
-                const [overview, tasks, subjects, backupPayload, points] = await Promise.all([
-                    apiRequest('/api/admin/todo/overview'),
-                    apiRequest('/api/admin/todo/tasks'),
-                    apiRequest('/api/admin/todo/subjects'),
-                    apiRequest('/api/admin/todo/backups'),
-                    apiRequest('/api/admin/todo/points')
-                ]);
-                state.today = overview.server_date || isoDate();
+                const dashboard = await apiRequest('/api/admin/todo/dashboard');
+                state.today = dashboard.server_date;
                 const previousTasks = new Map(state.tasks.map(task => [task.id, task]));
-                state.tasks = (tasks.tasks || tasks || []).map(task => {
+                state.tasks = dashboard.tasks.map(task => {
                     const previous = previousTasks.get(task.id);
                     return previous && previous.version > task.version ? previous : task;
                 });
-                state.subjects = subjects.subjects || subjects || [];
-                state.backups = backupPayload.backups || [];
-                state.points = points;
+                state.subjects = dashboard.subjects;
+                state.backups = dashboard.backups;
+                state.points = dashboard.points;
                 state.weekCursor = startOfWeek(state.today);
                 state.monthCursor = `${state.today.slice(0,7)}-01`;
-                const [weekReport, monthReport] = await Promise.all([
-                    apiRequest(`/api/admin/todo/reports/week/${state.weekCursor}`),
-                    apiRequest(`/api/admin/todo/reports/month/${state.today.slice(0,7)}`)
-                ]);
-                state.comments.week = weekReport.comment || '';
-                state.comments.month = monthReport.comment || '';
+                state.comments = dashboard.comments;
                 document.getElementById('api-error').classList.remove('visible');
-                renderAll();
+                renderCurrentView();
             } catch (error) {
                 console.error(error);
                 document.getElementById('api-error').classList.add('visible');
                 state.today = isoDate();
                 state.weekCursor = startOfWeek(state.today);
                 state.monthCursor = `${state.today.slice(0,7)}-01`;
-                renderAll();
+                renderCurrentView();
             }
         }
 
@@ -1373,13 +1363,18 @@
                 tab.classList.toggle('active', isCurrent);
                 tab.setAttribute('aria-current', String(isCurrent));
             });
-            if (viewName === 'tasks') setTaskDateFilter(null);
+            if (viewName === 'tasks') state.taskDateFilter = null;
+            renderView(viewName);
+            refreshCompletionSummary(viewName);
+            window.scrollTo({ top:0, behavior:'smooth' });
+        }
+
+        function renderView(viewName) {
             renderTaskView(viewName);
+            if (viewName === 'tasks') renderTaskTable();
             if (viewName === 'points') renderPoints();
             if (viewName === 'subjects') renderSubjects();
             if (viewName === 'settings') renderBackups();
-            refreshCompletionSummary(viewName);
-            window.scrollTo({ top:0, behavior:'smooth' });
         }
 
         function renderTaskView(viewName) {
@@ -1410,18 +1405,10 @@
             }
         }
 
-        function renderAll() {
+        function renderCurrentView() {
             document.getElementById('day-picker').value = state.today;
             fillSubjectFilter();
-            renderOverview();
-            renderTaskTable();
-            renderDayView();
-            renderWeekView();
-            renderMonthView();
-            renderStats();
-            renderPoints();
-            renderSubjects();
-            renderBackups();
+            renderView(document.querySelector('.view.active').id.slice(5));
         }
 
         function renderOverview() {
@@ -1871,7 +1858,7 @@
                 if (DEMO_MODE) {
                     if (id) Object.assign(subjectById(id), { color, display_color: color });
                     else state.subjects.push({id:`sub_demo_${Date.now()}`,name,color,enabled:true,sort_order:(state.subjects.length+1)*10});
-                    renderAll();
+                    renderCurrentView();
                 } else {
                     const path = id ? `/api/admin/todo/subjects/${encodeURIComponent(id)}` : '/api/admin/todo/subjects';
                     await apiRequest(path, { method:id ? 'PUT' : 'POST', body:JSON.stringify(id ? { color } : { name, color }) });
@@ -1932,7 +1919,7 @@
                     repeat:'once'
                 }));
                 state.tasks.push(...copies);
-                renderAll();
+                renderCurrentView();
                 showToast(`已复制 ${copies.length} 项上周任务`);
                 return;
             }
@@ -1966,7 +1953,7 @@
                     repeat:'once'
                 }));
                 state.tasks.push(...copies);
-                renderAll();
+                renderCurrentView();
                 showToast(`已复制 ${copies.length} 项任务到 ${targetDate}`);
                 return;
             }
@@ -2067,7 +2054,7 @@
                 if (id) Object.assign(state.tasks.find(task => task.id === id),payload);
                 else state.tasks.push({id:`task_demo_${Date.now()}`,...payload,completed_local_date:null,lifecycle_status:'active',version:1});
                 closeTaskModal();
-                renderAll();
+                renderCurrentView();
                 showToast(id ? '任务已更新' : '任务已新增');
                 return;
             }
@@ -2138,7 +2125,7 @@
                 task.reward_granted_at = new Date().toISOString();
                 task.reward_granted_local_date = state.today;
                 task.reward_awarded_points = Number(task.reward_points);
-                renderAll();
+                renderCurrentView();
                 showToast(`Reward 已确认，发放 +${Number(task.reward_points)} 分`);
                 return;
             }
@@ -2166,7 +2153,7 @@
                 return;
             }
             task.lifecycle_status = 'voided';
-            renderAll();
+            renderCurrentView();
             showToast('任务已作废');
         }
 

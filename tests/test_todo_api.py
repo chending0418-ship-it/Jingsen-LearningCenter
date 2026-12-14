@@ -284,3 +284,46 @@ def test_family_schedule_recurrence_times_and_labels(tmp_path, monkeypatch):
         assert [item["event_date"] for item in days] == ["2026-11-16", "2026-11-17"]
         assert all(item["start_time"] is None and item["end_time"] is None for item in days)
         assert parent.get(api).json()["labels"] == ["其他", "球队"]
+
+
+def test_dashboard_and_inline_completion_keep_public_and_private_data_separate(tmp_path, monkeypatch):
+    service = LearningTodoService(data_dir=str(tmp_path), today_provider=lambda: date(2026, 7, 28))
+    monkeypatch.setattr(todo_service_module, "_learning_todo_service", service)
+    monkeypatch.setattr(config, "ADMIN_PASSWORD", "todo-test-password")
+    task = service.create_task({
+        "title": "每日复习", "subject_id": "sub_reading", "planned_date": "2026-07-27",
+        "parent_note": "仅家长可见", "repeat": "daily", "end_date": "2026-09-01",
+    })
+    service.save_report("week", "2026-07-27", "本周")
+    service.save_report("month", "2026-07", "本月")
+    with TestClient(app) as client:
+        path = "/learningcenter/api/admin/todo/dashboard"
+        assert client.get(path).status_code == 401
+        for action in ("complete", "undo-completion"):
+            result = client.post(f"/learningcenter/api/todo/tasks/{task['id']}/{action}?return_today=true")
+            assert result.status_code == 200
+            assert result.json() == client.get("/api/todo/today").json()
+            assert ("仅家长可见" not in result.text and "template_id" not in result.text
+                    and "history" not in result.text and "transactions" not in result.text)
+            group = "today_completed_tasks" if action == "complete" else "overdue_tasks"
+            assert result.json()[group][0]["id"] == task["id"]
+        legacy = client.post(f"/api/todo/tasks/{task['id']}/complete").json()
+        assert legacy["id"] == task["id"] and "parent_note" not in legacy and "history" not in legacy
+
+        assert client.post("/api/admin/session", json={"password": "todo-test-password"}).status_code == 200
+        result = client.get(path, headers={"Accept-Encoding": "gzip"})
+        assert result.headers["content-encoding"] == "gzip"
+        assert "no-store" in result.headers["cache-control"]
+        dashboard = result.json()
+        plain = client.get(path, headers={"Accept-Encoding": "gzip;q=0, identity"})
+        assert "content-encoding" not in plain.headers and plain.json() == dashboard
+        assert dashboard["comments"] == {"week": "本周", "month": "本月"}
+        assert dashboard["points"] == service.points_account()
+        assert dashboard["subjects"] == service.list_subjects()
+        assert dashboard["backups"] == service.list_backups()
+        tasks = service.list_tasks()
+        assert len(dashboard["tasks"]) == len(tasks)
+        for item, full in zip(dashboard["tasks"], tasks):
+            assert "history" not in item
+            assert item["parent_note"] == "仅家长可见" and item["end_date"] == "2026-09-01"
+            assert item == {key: full[key] for key in item}

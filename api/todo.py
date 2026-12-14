@@ -1,9 +1,11 @@
 """Learning Todo 公共端、Admin 管理端和 Admin 会话 API。"""
 
+import gzip
 from datetime import date, timedelta
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi.responses import JSONResponse
 
 from models.todo_schemas import (
     AdminLoginRequest,
@@ -55,22 +57,6 @@ def _model_json(model, *, exclude_unset: bool = False) -> dict:
     return model.model_dump(mode="json", exclude_unset=exclude_unset)
 
 
-def _public_task(payload: dict) -> dict:
-    payload = dict(payload)
-    for private_key in (
-        "parent_note",
-        "history",
-        "template_id",
-        "occurrence_key",
-        "voided_at",
-        "voided_local_date",
-        "cancelled_at",
-        "cancelled_local_date",
-    ):
-        payload.pop(private_key, None)
-    return payload
-
-
 @admin_session_router.post("/session")
 async def login_admin(request: AdminLoginRequest, response: Response):
     if not verify_admin_password(request.password):
@@ -91,29 +77,46 @@ async def logout_admin(response: Response):
 
 
 @public_router.get("/today")
-async def get_today_tasks():
+def get_today_tasks():
     return _service().today_payload()
 
 
 @public_router.get("/reward")
-async def get_reward_summary():
+def get_reward_summary():
     return _service().reward_summary()
 
 
 @public_router.post("/tasks/{task_id}/complete")
-async def complete_public_task(task_id: str):
+def complete_public_task(task_id: str, return_today: bool = False):
     try:
-        return _public_task(_service().complete_task(task_id))
+        service = _service()
+        if return_today:
+            return service.change_completion_today(task_id, True)
+        return service.public_task(service.complete_task(task_id))
     except TodoDataError as error:
         _raise_todo_error(error)
 
 
 @public_router.post("/tasks/{task_id}/undo-completion")
-async def undo_public_task_completion(task_id: str):
+def undo_public_task_completion(task_id: str, return_today: bool = False):
     try:
-        return _public_task(_service().undo_completion(task_id))
+        service = _service()
+        if return_today:
+            return service.change_completion_today(task_id, False)
+        return service.public_task(service.undo_completion(task_id))
     except TodoDataError as error:
         _raise_todo_error(error)
+
+
+@admin_router.get("/dashboard")
+def get_admin_dashboard(request: Request):
+    body = JSONResponse(_service().admin_dashboard()).body
+    headers = {"Cache-Control": "private, no-store", "Vary": "Accept-Encoding"}
+    encodings = {value.strip().lower() for value in request.headers.get("accept-encoding", "").split(",")}
+    if "gzip" in encodings and len(body) > 4096:
+        body = gzip.compress(body, compresslevel=1)
+        headers["Content-Encoding"] = "gzip"
+    return Response(body, media_type="application/json", headers=headers)
 
 
 @admin_router.get("/overview")
@@ -122,7 +125,7 @@ async def get_overview():
 
 
 @admin_router.get("/points")
-async def get_points_account():
+def get_points_account():
     return _service().points_account()
 
 
@@ -238,7 +241,7 @@ async def cancel_task(task_id: str, scope: EditScope = "this"):
 
 
 @admin_router.post("/tasks/{task_id}/complete")
-async def complete_admin_task(task_id: str):
+def complete_admin_task(task_id: str):
     try:
         return _service().complete_task(task_id)
     except TodoDataError as error:
@@ -246,7 +249,7 @@ async def complete_admin_task(task_id: str):
 
 
 @admin_router.post("/tasks/{task_id}/undo-completion")
-async def undo_admin_task_completion(task_id: str):
+def undo_admin_task_completion(task_id: str):
     try:
         return _service().undo_completion(task_id)
     except TodoDataError as error:
@@ -254,7 +257,7 @@ async def undo_admin_task_completion(task_id: str):
 
 
 @admin_router.post("/tasks/{task_id}/reward/confirm")
-async def confirm_admin_task_reward(task_id: str):
+def confirm_admin_task_reward(task_id: str):
     try:
         return _service().grant_task_reward(task_id)
     except TodoDataError as error:

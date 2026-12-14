@@ -1652,12 +1652,37 @@ class TodoRepository:
 
     def read_templates(self) -> Dict[str, Any]:
         with self.database.read() as connection:
+            weekdays: dict[str, list[int]] = {}
+            for row in connection.execute("SELECT template_id,weekday FROM todo_template_weekdays ORDER BY template_id,position"):
+                weekdays.setdefault(row["template_id"], []).append(row["weekday"])
             result = []
-            for row in connection.execute("SELECT id,payload_json FROM todo_templates ORDER BY start_date,id").fetchall():
+            for row in connection.execute("SELECT id,payload_json FROM todo_templates ORDER BY start_date,id"):
                 item = _load(row["payload_json"], {})
-                item["repeat_weekdays"] = [value["weekday"] for value in connection.execute("SELECT weekday FROM todo_template_weekdays WHERE template_id=? ORDER BY position", (row["id"],)).fetchall()]
+                item["repeat_weekdays"] = weekdays.get(row["id"], [])
                 result.append(item)
         return {"version": 1, "templates": result}
+
+    @staticmethod
+    def _insert_task_event(conn: sqlite3.Connection, task_id: str, position: int, event: dict) -> None:
+        details = {key: value for key, value in event.items() if key not in {"type", "at"}}
+        conn.execute(
+            "INSERT INTO todo_task_history(task_id,position,event_type,event_at,details_json) VALUES(?,?,?,?,?)",
+            (task_id, position, event.get("type", "unknown"), event.get("at"), _dump(details)),
+        )
+
+    def update_task_progress(self, task: dict, previous_history_size: int) -> None:
+        """Completion and reward changes keep the calendar position and prior events intact."""
+        stored = dict(task)
+        history = stored.pop("history")
+        with self.database.transaction() as conn:
+            cursor = conn.execute(
+                "UPDATE todo_tasks SET completed_at=?,payload_json=? WHERE id=?",
+                (task.get("completed_at"), _dump(stored), task["id"]),
+            )
+            if cursor.rowcount != 1:
+                raise ValueError("Missing Todo task")
+            for position in range(previous_history_size, len(history)):
+                self._insert_task_event(conn, task["id"], position, history[position])
 
     def replace_tasks(self, month: str, payload: Dict[str, Any], connection: sqlite3.Connection | None = None) -> None:
         def operation(conn: sqlite3.Connection) -> None:
@@ -1668,22 +1693,44 @@ class TodoRepository:
                 stored = dict(row); stored.pop("history", None)
                 conn.execute("INSERT INTO todo_tasks(id,position,subject_id,template_id,title,planned_date,lifecycle_status,completed_at,payload_json) VALUES(?,?,?,?,?,?,?,?,?)", (row["id"], position, row.get("subject_id"), row.get("template_id"), row.get("title", ""), row.get("planned_date"), row.get("lifecycle_status", "active"), row.get("completed_at"), _dump(stored)))
                 for history_position, event in enumerate(history):
-                    details = {key: value for key, value in event.items() if key not in {"type", "at"}}
-                    conn.execute("INSERT INTO todo_task_history(task_id,position,event_type,event_at,details_json) VALUES(?,?,?,?,?)", (row["id"], history_position, event.get("type", "unknown"), event.get("at"), _dump(details)))
+                    self._insert_task_event(conn, row["id"], history_position, event)
         if connection is not None: operation(connection)
         else:
             with self.database.transaction() as conn: operation(conn)
 
-    def read_tasks(self, month: str) -> Dict[str, Any]:
-        with self.database.read() as connection:
-            result = []
-            for row in connection.execute("SELECT id,payload_json FROM todo_tasks WHERE substr(planned_date,1,7)=? ORDER BY position,id", (month,)).fetchall():
+    def task_rows(
+        self, *, month: str | None = None, task_id: str | None = None, include_history: bool = True,
+    ) -> list[dict]:
+        where, params = "", ()
+        if task_id is not None:
+            where, params = "WHERE t.id=?", (task_id,)
+        elif month is not None:
+            where, params = "WHERE t.planned_date BETWEEN ? AND ?", (month + "-01", month + "-31")
+        with self.database.read() as conn:
+            if not include_history:
+                return [_load(row[0], {}) for row in conn.execute(
+                    f"SELECT t.payload_json FROM todo_tasks t {where}", params
+                )]
+            # Keep the legacy month/position order for exports and read events in one pass.
+            tasks = {}
+            for row in conn.execute(
+                f"""SELECT t.id,t.payload_json FROM todo_tasks t {where}
+                    ORDER BY substr(t.planned_date,1,7),t.position,t.id""", params
+            ):
                 item = _load(row["payload_json"], {})
                 item["history"] = []
-                for event in connection.execute("SELECT * FROM todo_task_history WHERE task_id=? ORDER BY position", (row["id"],)).fetchall():
-                    item["history"].append({"type": event["event_type"], "at": event["event_at"], **_load(event["details_json"], {})})
-                result.append(item)
-        return {"version": 1, "month": month, "tasks": result}
+                tasks[row["id"]] = item
+            for event in conn.execute(
+                f"""SELECT h.* FROM todo_task_history h JOIN todo_tasks t ON t.id=h.task_id
+                    {where} ORDER BY h.task_id,h.position""", params
+            ):
+                tasks[event["task_id"]]["history"].append({
+                    "type": event["event_type"], "at": event["event_at"], **_load(event["details_json"], {}),
+                })
+            return list(tasks.values())
+
+    def read_tasks(self, month: str) -> Dict[str, Any]:
+        return {"version": 1, "month": month, "tasks": self.task_rows(month=month)}
 
     def list_months(self) -> List[str]:
         with self.database.read() as connection:
