@@ -37,7 +37,7 @@
         .la-choice.selected { border-color: #2563EB !important; background: #DBEAFE !important; color: #1D4ED8; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18); transform: translateY(-1px); }
         .la-choice.selected .choice-badge { background: #2563EB; color: #FFFFFF; }
     </style>
-    <link rel="stylesheet" href="/static/learning_front_theme.css">
+    <link rel="stylesheet" href="/static/learning_front_theme.css?v=20261220">
     <style>
         .word-palace-pathway { display: flex; flex-direction: column; }
         .word-palace-pathway > span { align-self: flex-start; }
@@ -330,7 +330,7 @@
             <div class="english-heading">
                 <p class="english-kicker">PRACTICE / TEST / REVIEW</p>
                 <h1 id="page-title">English Learning</h1>
-                <p id="page-subtitle">Practice vocabulary, prepare for MAP, or explore a book with your reading coach.</p>
+                <p id="page-subtitle">Practice vocabulary and verb forms, prepare for MAP, or explore a book with your reading coach.</p>
             </div>
             <div class="english-header-actions">
                 <button onclick="showReportHistory()" class="inline-flex items-center justify-center px-4 py-2 rounded-full bg-white/80 border border-white text-sm font-bold text-blue-600 hover:text-blue-800 hover:bg-white shadow-sm transition-colors">Daily Reports</button>
@@ -361,18 +361,18 @@
                 </div>
             </button>
 
-            <button id="map-test-card" onclick="showModule('map-test')" class="module-card text-left glass-card rounded-[2rem] p-6 md:p-7">
+            <button id="verb-forms-card" onclick="location.href=withBasePath('/english/verb-forms')" class="module-card text-left glass-card rounded-[2rem] p-6 md:p-7">
                 <div class="flex items-start justify-between gap-4">
                     <div>
-                        <span class="inline-flex px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-bold">Assessment Pathway</span>
-                        <h2 class="text-3xl font-extrabold mt-4">MAP Test</h2>
-                        <p class="text-gray-500 mt-3 leading-relaxed">A new English test-training space with Language Arts and Reading. Question strategy will be skill-driven in the next phase.</p>
+                        <span class="inline-flex px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-bold">Daily Grammar</span>
+                        <h2 class="text-3xl font-extrabold mt-4">过去式和分词</h2>
+                        <p class="text-gray-500 mt-3 leading-relaxed">每天 10 题，打字填入过去式或过去分词，提交后自动批改。</p>
                     </div>
                     <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-500 to-purple-600 shadow-lg shadow-blue-100"></div>
                 </div>
                 <div class="grid grid-cols-2 gap-3 mt-6 text-sm">
-                    <div class="rounded-2xl bg-white/70 p-3"><strong>Language Arts</strong><br><span class="text-gray-500">P1 priority</span></div>
-                    <div class="rounded-2xl bg-white/70 p-3"><strong>Reading</strong><br><span class="text-gray-500">planned</span></div>
+                    <div class="rounded-2xl bg-white/70 p-3"><strong>Part A</strong><br><span class="text-gray-500">单句填空</span></div>
+                    <div class="rounded-2xl bg-white/70 p-3"><strong>Part C</strong><br><span class="text-gray-500">情境填空</span></div>
                 </div>
             </button>
 
@@ -1021,7 +1021,6 @@
             document.getElementById('map-test-section').classList.toggle('hidden', isWordPalace);
             document.getElementById('report-history-section').classList.add('hidden');
             document.getElementById('word-palace-card').classList.toggle('active', isWordPalace);
-            document.getElementById('map-test-card').classList.toggle('active', !isWordPalace);
             document.getElementById('word-palace-overview').classList.toggle('hidden', !isWordPalace);
             document.getElementById('daily-word-area').classList.add('hidden');
             document.getElementById('vocab-skills-area').classList.add('hidden');
@@ -1104,11 +1103,10 @@
             document.getElementById('daily-word-area')?.classList.add('hidden');
             document.getElementById('vocab-skills-area')?.classList.add('hidden');
             document.getElementById('word-palace-card').classList.remove('active');
-            document.getElementById('map-test-card').classList.remove('active');
             document.getElementById('quiz-section').classList.add('hidden');
             document.getElementById('result-section').classList.add('hidden');
             document.getElementById('page-title').innerText = 'English Learning';
-            document.getElementById('page-subtitle').innerText = 'Choose Word Palace for vocabulary training, or enter MAP Test for Language Arts and Reading.';
+            document.getElementById('page-subtitle').innerText = 'Practice vocabulary and verb forms, prepare for MAP, or explore a book with your reading coach.';
             document.getElementById('progress-text').classList.add('hidden');
             document.getElementById('progress-text').innerText = '';
             resetVocabSkillsPractice(false);

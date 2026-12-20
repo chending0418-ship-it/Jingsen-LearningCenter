@@ -189,6 +189,17 @@ async def serve_english_portal():
     return serve_static_file("static/english.html", "English page not found")
 
 
+@app.get("/english/verb-forms")
+@app.get(f"{BASE_PATH}/english/verb-forms")
+async def serve_verb_forms():
+    return serve_static_file("static/verb_forms/index.html", "Verb practice not found")
+
+
+verb_assets = StaticFiles(directory=Path(__file__).resolve().parent / "static" / "verb_forms")
+app.mount("/static/verb_forms", verb_assets, name="verb-assets")
+app.mount(f"{BASE_PATH}/static/verb_forms", verb_assets, name="prefixed-verb-assets")
+
+
 @app.get("/english/map-sprint")
 @app.get(f"{BASE_PATH}/english/map-sprint")
 async def serve_map_sprint():

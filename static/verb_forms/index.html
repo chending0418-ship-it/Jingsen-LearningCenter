@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f2f0e8">
+    <title>过去式和分词 · English Learning</title>
+    <link rel="stylesheet" href="../static/verb_forms/style.css">
+    <script type="module" src="../static/verb_forms/sheet.js"></script>
+</head>
+<body>
+    <nav aria-label="学习导航">
+        <a href="../english">← 返回 English</a>
+        <time id="date"></time>
+    </nav>
+    <main>
+        <form id="practice" autocomplete="off" novalidate>
+            <header>
+                <div class="kicker" lang="en">Daily grammar</div>
+                <h1>过去式和分词</h1>
+                <p>根据句意，在空格里打出括号中动词的过去式或过去分词。双空题两空都对才得分。</p>
+                <p id="storage-warning" role="status" hidden>浏览器无法保存进度，请在本页完成练习。</p>
+                <a id="new-day" href="" hidden>打开今天的新题 →</a>
+            </header>
+            <div id="paper">
+                <section aria-labelledby="part-a">
+                    <h2 id="part-a"><span lang="en">Part A</span>单句填空</h2>
+                    <ol id="singles"></ol>
+                </section>
+                <section aria-labelledby="part-c">
+                    <h2 id="part-c"><span lang="en">Part C</span>进阶情境填空</h2>
+                    <ol id="contexts" start="7"></ol>
+                </section>
+            </div>
+            <footer>
+                <div class="summary">
+                    <p id="progress" aria-live="polite"></p>
+                    <div id="meter" aria-hidden="true"></div>
+                </div>
+                <button type="submit" id="action">提交批改</button>
+                <p id="message" role="status"></p>
+            </footer>
+        </form>
+        <noscript>请开启 JavaScript 以进行填空练习。</noscript>
+    </main>
+</body>
+</html>
