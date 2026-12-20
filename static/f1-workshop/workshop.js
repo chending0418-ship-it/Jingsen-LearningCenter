@@ -53,8 +53,21 @@
         guide.close();
     }
   });
+  // The two large data scripts can monopolize a slow HTTP/2 connection.
+  // Finish all viewer code first. Script elements also work from file://.
+  function loadAsset(src) {
+    return new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.onload = resolve;
+      script.onerror = () => reject(new Error("Cannot load " + src));
+      script.src = src;
+      document.head.appendChild(script);
+    });
+  }
+
   let car;
   try {
+    await Promise.all([loadAsset("studio-data.js"), loadAsset("rb22-data.js?v=zstd1")]);
     car = await buildCar();
   } catch (error) {
     console.error(error);
