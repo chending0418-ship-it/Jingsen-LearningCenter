@@ -385,6 +385,22 @@ import {createProgress} from './progress.js';
         return fullRequest;
     }
 
+    function scheduleOfflineCopy() {
+        // Low priority alone does not stop an HTTP/2 transfer from competing
+        // with the next page's progress request on a quick exit and return.
+        let timer;
+        function schedule() {
+            clearTimeout(timer);
+            if (document.hidden || fullRequest) return;
+            timer = setTimeout(() => {
+                fullBank().then(bank => fill(questions, bank.questions)).catch(() => {});
+            }, 2000);
+        }
+        document.addEventListener('visibilitychange', schedule);
+        window.addEventListener('pagehide', () => clearTimeout(timer));
+        schedule();
+    }
+
     // Reuse the very same objects used by progress. Only add the missing
     // question text once the entire set has been checked against the index.
     function fill(target, rows) {
@@ -457,7 +473,13 @@ import {createProgress} from './progress.js';
 
     async function load() {
         try {
-            const bank = await readJSON(new URL('catalog', bankBase)).catch(fullBank);
+            const request = window.mapCatalogRequest;
+            delete window.mapCatalogRequest;
+            const catalog = request ? request.then(response => {
+                if (!response?.ok) throw new Error('catalog');
+                return response.json();
+            }) : readJSON(new URL('catalog', bankBase));
+            const bank = await catalog.catch(fullBank);
             ({topics, questions, version} = bank);
             store = createProgress(questions, topics, reset => {
                 if (!rendered || opening) return;
@@ -491,7 +513,7 @@ import {createProgress} from './progress.js';
             // Let the directory and the likely exercise finish loading first.
             if (version) {
                 await Promise.allSettled([...pending.values()]);
-                fullBank().then(bank => fill(questions, bank.questions)).catch(() => {});
+                scheduleOfflineCopy();
             }
         } catch {
             screen.replaceChildren(el('p', '题库加载失败，请检查网络后重试。'), button('重新加载', load));
