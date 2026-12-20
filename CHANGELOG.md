@@ -10,6 +10,13 @@
 - 当前公网入口：`https://jingsen.cc/learningcenter/`。
 
 
+## 2026-12-20 「再练一组」上线验收
+
+- [PR #104](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/104) 已合并发布。[过去式和分词](https://jingsen.cc/learningcenter/english/verb-forms) 批改后可无限次换组。验证提交 `51e93929c7b2f90182fa2ca70b7add0e937ebf16` 与生产合并提交 `e132b751f8c865f87decb5647e5ec9e5d9260323` 文件一致。此前生产提交为 `da97c8e`，中间的 PR #103 只更新了发布记录。
+- 按 updateNew.md 停写并运行 update_safe.sh。发布快照 `backups/releases/20261220-135410-71998`，旧代码备份 `backups/verb-forms-code-20261220-135408-UADtcM`。无依赖变化，迁移返回 `migrated: false`。环境配置、数据清单、SQLite 完整性和外键核验通过。与快照相比，既有归档流程刷新了 58 条词条内部元数据和自增序列，4,912 条词条业务内容和次序不变，其余业务表逐行一致。
+- 重启后内部健康检查和公网门户通过。English 入口、练习页和更新的三份前端资源与本次提交一致。公网 Chrome 桌面和 WebKit 手机视口各连续批改 3 组，验证有错直接换组、订正后换组、全对换组、刷新续答及模拟北京时间跨日轮换。后台词库、技能、报告、Todo 和积分核验通过，完成与撤销仅在隔离副本测试。
+- 仅保留当前浏览器的当前组。需回退时通过 PR 撤销功能，按 updateNew.md 重新发布，保留生产数据。
+
 ## 2026-12-20 「过去式和分词」允许同一天连续练习
 
 - 旧版完成当天一套后只能返回 English。现在每次批改后都能点「再练一组」，不限制次数。有错时仍可先订正，直接换组也可。保留每组 6 道 Part A、4 道 Part C 和 12 个不同动词。
