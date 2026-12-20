@@ -5,6 +5,12 @@ import {createProgress} from './progress.js';
 (() => {
 
     const assetBase = new URL('../static/map_sprint/', document.baseURI);
+    const bankBase = new URL('../api/map-sprint/', document.baseURI);
+    const pending = new Map();
+    let version;
+    let fullRequest;
+    let navigation = 0;
+    let opening = false;
     const screen = document.querySelector('#screen');
     const progress = document.querySelector('#progress-text');
     let store;
@@ -147,6 +153,7 @@ import {createProgress} from './progress.js';
         else if (resume.complete) resumeLabel = '回顾已完成考点';
         else if (store.records.size) resumeLabel = '练习下一个考点';
         renderAtlas({topics: rows, lastTopic: store.lastTopic, wrongCount, resume, resumeLabel, loading});
+        if (!loading && resume !== pool) prefetch(resume.id);
     }
 
     function original(q) {
@@ -362,8 +369,83 @@ import {createProgress} from './progress.js';
         if (moveFocus) focusTitle(heading);
     }
 
-    function route() {
-        active = location.hash === '#mistakes' ? pool : topics.find(t => t.id === location.hash.slice(1));
+    async function readJSON(url, options) {
+        const response = await fetch(url, options);
+        if (!response.ok) throw new Error('bank');
+        return response.json();
+    }
+
+    function fullBank() {
+        if (!fullRequest) {
+            fullRequest = readJSON(new URL('bank.json', assetBase), {priority: 'low'}).catch(error => {
+                fullRequest = null;
+                throw error;
+            });
+        }
+        return fullRequest;
+    }
+
+    // Reuse the very same objects used by progress. Only add the missing
+    // question text once the entire set has been checked against the index.
+    function fill(target, rows) {
+        if (rows.length !== target.length || rows.some((q, i) =>
+            q.id !== target[i].id || q.topic !== target[i].topic || !q.fields)) {
+            throw new Error('bank');
+        }
+        rows.forEach((q, i) => {
+            if (!target[i].fields) Object.assign(target[i], q);
+        });
+    }
+
+    function loadQuestions(id) {
+        const target = id === pool.id ? questions : inTopic(id);
+        if (target.every(q => q.fields)) return;
+        if (pending.has(id)) return pending.get(id);
+        const request = (async () => {
+            // The mixed review pool never sends a list of mistakes to the server.
+            if (id !== pool.id) {
+                const url = new URL('bank/' + encodeURIComponent(id), bankBase);
+                url.searchParams.set('v', version);
+                const detail = readJSON(url).then(rows => fill(target, rows));
+                // A background copy may finish before this topic on a busy connection.
+                if (fullRequest && Promise.any) {
+                    return Promise.any([detail, fullRequest.then(bank => fill(questions, bank.questions))]);
+                }
+                try {
+                    await detail;
+                    return;
+                } catch { /* Older servers and offline browsers may only have bank.json. */ }
+            }
+            fill(questions, (await fullBank()).questions);
+        })().finally(() => pending.delete(id));
+        pending.set(id, request);
+        return request;
+    }
+
+    function prefetch(id) {
+        loadQuestions(id)?.catch(() => {}); // A click retries a failed speculative load.
+    }
+
+    async function route() {
+        const turn = ++navigation;
+        const selected = location.hash === '#mistakes' ? pool : topics.find(t => t.id === location.hash.slice(1));
+        opening = Boolean(selected);
+        if (selected) {
+            try {
+                const request = loadQuestions(selected.id);
+                if (request) await request;
+            } catch {
+                if (turn !== navigation) return;
+                atlasScreen.hidden = true;
+                document.querySelector('#practice-shell').hidden = false;
+                screen.replaceChildren(el('p', '题库加载失败，请检查网络后重试。'), button('重新加载', route),
+                    link('← 返回考点目录', '', 'return'));
+                return;
+            }
+        }
+        if (turn !== navigation) return;
+        opening = false;
+        active = selected;
         atlasScreen.hidden = Boolean(active);
         document.querySelector('#practice-shell').hidden = !active;
         document.querySelector('#practice-header').hidden = !active;
@@ -375,11 +457,10 @@ import {createProgress} from './progress.js';
 
     async function load() {
         try {
-            const response = await fetch(new URL('bank.json', assetBase));
-            if (!response.ok) throw new Error('bank');
-            ({topics, questions} = await response.json());
+            const bank = await readJSON(new URL('catalog', bankBase)).catch(fullBank);
+            ({topics, questions, version} = bank);
             store = createProgress(questions, topics, reset => {
-                if (!rendered) return;
+                if (!rendered || opening) return;
                 updateTotals();
                 if (!active) { overview(); return; }
                 if (reset?.size && (active === pool || reset.has(active.id))) { topicPage(false); return; }
@@ -388,6 +469,10 @@ import {createProgress} from './progress.js';
                 if (!screen.querySelector('#question').dataset.replay &&
                     (!form || (!form.dataset.started && pendingQuestions()[0]?.id !== form.dataset.question))) topicPage(false);
             }, showSync);
+            // Fetch only static content in parallel. Never commit a practice
+            // selection until the existing progress request has settled.
+            const initial = location.hash.slice(1) || store.lastTopic || topics[0].id;
+            if (topics.some(t => t.id === initial)) prefetch(initial);
             // Show the read-only directory on a slow connection. Never select a
             // practice round or expose cached mastery before accepting reset tokens.
             const preview = setTimeout(() => {
@@ -400,8 +485,14 @@ import {createProgress} from './progress.js';
             } finally {
                 clearTimeout(preview);
             }
-            route();
             rendered = true;
+            await route();
+            // Keep the original offline coverage and warm the shared mock bank.
+            // Let the directory and the likely exercise finish loading first.
+            if (version) {
+                await Promise.allSettled([...pending.values()]);
+                fullBank().then(bank => fill(questions, bank.questions)).catch(() => {});
+            }
         } catch {
             screen.replaceChildren(el('p', '题库加载失败，请检查网络后重试。'), button('重新加载', load));
         }
@@ -410,8 +501,9 @@ import {createProgress} from './progress.js';
     window.addEventListener('hashchange', () => {
         if (!rendered) return;
         route();
-        if (active) store.selectTopic(active.id);
-        if (!active) focusTitle(document.querySelector('#page-title'));
+        const id = location.hash.slice(1);
+        if (id === pool.id || topics.some(t => t.id === id)) store.selectTopic(id);
+        else focusTitle(document.querySelector('#page-title'));
     });
     load();
 })();

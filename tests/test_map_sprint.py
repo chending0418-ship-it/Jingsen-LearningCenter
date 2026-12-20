@@ -139,3 +139,27 @@ def test_retired_ids_keep_mastery_and_latest_review_across_upgrades_and_resets(t
         restored = client.post(url, json=replay).json()
         assert restored["records"] == {current: "correct"}
         assert restored["reviews"] == {current: {"at": 125, "wrong": False}}
+
+
+def test_catalog_and_topic_payloads_reassemble_exact_bank(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from main import app
+
+    monkeypatch.setenv("SQLITE_DATABASE_PATH", str(tmp_path / "map-bank.sqlite3"))
+    with TestClient(app) as client:
+        api = "/learningcenter/api/map-sprint"
+        catalog = client.get(api + "/catalog").json()
+        assert catalog == client.get("/api/map-sprint/catalog").json()
+        assert catalog["topics"] == BANK["topics"]
+        assert catalog["questions"] == [
+            {k: q[k] for k in ("id", "topic", "alsoFrom") if k in q} for q in BANK["questions"]
+        ]
+        assert set(catalog) == {"topics", "version", "questions"}
+        for topic in catalog["topics"]:
+            response = client.get(api + "/bank/" + topic["id"], params={"v": catalog["version"]})
+            assert "immutable" in response.headers["cache-control"]
+            assert response.json() == [q for q in BANK["questions"] if q["topic"] == topic["id"]]
+        assert client.get(api + "/bank/spell?v=stale").status_code == 409
+        assert client.get(api + "/bank/missing", params={"v": catalog["version"]}).status_code == 404
+        assert client.get(api + "/progress").status_code == 401
+        assert "no-store" in client.get(api + "/rounds").headers["cache-control"]

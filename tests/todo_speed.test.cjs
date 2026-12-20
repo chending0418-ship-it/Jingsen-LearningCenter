@@ -22,10 +22,11 @@ function snapshot(done = []) {
     };
 }
 
-async function open(t, admin, handle) {
+async function open(t, admin, handle, init) {
     const page = await browser.newPage({viewport:{width:390, height:844}});
     t.after(() => page.close());
     page.setDefaultTimeout(5000);
+    if (init) await page.addInitScript(init);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     t.after(() => assert.deepEqual(errors, []));
@@ -117,4 +118,59 @@ test('家长端首屏一次请求，切换任务、日历和统计时复用数�
     assert.equal(await page.inputValue('#report-comment'), '本周测试');
     assert.equal(await page.textContent('#points-available'), '3');
     assert.deepEqual(calls, ['admin/todo/dashboard']);
+});
+
+function streamOverview() {
+    // Hold back the full snapshot and split a Chinese character across chunks.
+    const fetchOriginal = window.fetch;
+    window.fetch = (url, options) => {
+        if (!url.endsWith('/dashboard')) return fetchOriginal(url, options);
+        if (options.headers.Accept !== 'application/x-ndjson' || options.cache !== 'no-store') throw Error('fetch');
+        const stream = new ReadableStream({
+            start(controller) {
+                window.pushLine = obj => {
+                    const bytes = new TextEncoder().encode(JSON.stringify(obj) + '\n');
+                    const split = bytes.findIndex(b => b > 127) + 1;
+                    controller.enqueue(bytes.slice(0, split));
+                    controller.enqueue(bytes.slice(split));
+                };
+                window.finish = () => controller.close();
+            },
+        });
+        return Promise.resolve(new Response(stream, {headers:{'Content-Type':'application/x-ndjson'}}));
+    };
+}
+
+test('分批接收同一份快照，今日概览与完整历史计算结果一致，切换日期保留最后一次点击', async t => {
+    const page = await open(t, true, route => route.abort(), streamOverview);
+    const subjects = [{id:'sub_math',name:'数学',color:'#123456',enabled:true}];
+    const recent = [
+        {...tasks[0],id:'z',planned_date:'2026-12-11',title:'逾期任务'},
+        {...tasks[1],id:'y',planned_date:'2026-12-13',completed_local_date:'2026-12-15'},
+        ...tasks,
+    ];
+    const full = {server_date:today,subjects,tasks:[
+        {...tasks[0],id:'x',planned_date:'2026-11-20',completed_local_date:'2026-11-20'},
+        ...recent, {...tasks[1],id:'c',planned_date:'2027-01-01'},
+    ],comments:{},points:{},backups:[]};
+    await page.evaluate(data => pushLine(data), {today,subjects,tasks:recent});
+    await page.waitForSelector('#overview-week button');
+    assert.equal(await page.textContent('#metric-total'), '2');
+    assert.equal(await page.textContent('#metric-overdue'), '1');
+    assert.equal(await page.evaluate(() => state.tasks.length), 0);
+    const overview = await page.innerHTML('#view-overview');
+    await page.evaluate(() => { switchView('tasks'); openDate('2026-12-16'); });
+    await page.evaluate(data => { pushLine(data); finish(); }, full);
+    await page.waitForSelector('#view-day.active');
+    assert.equal(await page.inputValue('#day-picker'), '2026-12-16');
+    assert.deepEqual(await page.evaluate(() => state.tasks), full.tasks);
+    await page.evaluate(() => switchView('overview'));
+    assert.equal(await page.innerHTML('#view-overview'), overview);
+});
+
+test('管理概览传输中断，部分任务不进入编辑状态', async t => {
+    const page = await open(t, true, route => route.abort(), streamOverview);
+    await page.evaluate(data => { pushLine(data); finish(); }, {today,subjects:[],tasks});
+    await page.waitForSelector('#api-error.visible');
+    assert.equal(await page.evaluate(() => state.tasks.length), 0);
 });

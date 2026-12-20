@@ -15,7 +15,7 @@ before(async () => {
 });
 after(async () => { await browser?.close(); });
 
-async function open(page, progress, hold) {
+async function open(page, progress, hold, serveBank) {
     await page.route('**/*', async route => {
         const url = new URL(route.request().url());
         if (url.origin !== 'http://map.test') return route.abort();
@@ -24,6 +24,17 @@ async function open(page, progress, hold) {
             return route.fulfill({status: progress ? 200 : 401, json: progress || {}});
         }
         if (url.pathname.endsWith('/rounds')) return route.fulfill({json: {rounds: {}}});
+        if (url.pathname.endsWith('/catalog')) return route.fulfill({json:{
+            topics:bank.topics, version:'v1',
+            questions:bank.questions.map(({id,topic,alsoFrom}) => ({id,topic,alsoFrom})),
+        }});
+        if (url.pathname.includes('/bank/') || url.pathname.endsWith('/bank.json')) {
+            if (serveBank) return serveBank(route, url);
+            if (url.pathname.includes('/bank/')) {
+                const id = url.pathname.split('/').pop();
+                return route.fulfill({json:bank.questions.filter(q => q.topic === id)});
+            }
+        }
         if (url.pathname.endsWith('/map-sprint')) return route.fulfill({path: path.join(assets, 'index.html')});
         if (url.pathname.endsWith('/learning_front_theme.css')) {
             return route.fulfill({path: path.join(assets, '../learning_front_theme.css')});
@@ -111,4 +122,53 @@ test('慢同步时只先展示目录，确认进度后才允许练习', async ()
         release();
         await page.close();
     }
+});
+
+test('完整题库仍在下载时可做题，慢考点响应不会覆盖后选的考点', async t => {
+    const page = await browser.newPage();
+    t.after(() => page.close());
+    let release, requested;
+    const pending = new Promise(resolve => { release = resolve; });
+    const started = new Promise(resolve => { requested = resolve; });
+    const [first, second, third] = bank.topics;
+    const calls = [];
+    try {
+        await open(page, null, null, async (route, url) => {
+            const id = url.pathname.split('/').pop();
+            if (id === 'bank.json') {
+                await pending;
+                return route.fulfill({json:bank});
+            }
+            assert.equal(url.searchParams.get('v'), 'v1');
+            calls.push(id);
+            if (id === second.id) { requested(); await pending; }
+            return route.fulfill({json:bank.questions.filter(q => q.topic === id)});
+        });
+        await page.locator('#resume').click();
+        const form = page.locator('#question form');
+        await form.waitFor();
+        assert.equal(await form.getAttribute('data-question'), bank.questions.find(q => q.topic === first.id).id);
+        await page.locator('.archive summary').click();
+        await page.locator('.archive article').first().waitFor({state:'attached'});
+        assert.equal(await page.locator('.archive article').count(), bank.questions.filter(q => q.topic === first.id).length);
+        await page.evaluate(id => location.hash = id, second.id);
+        await started;
+        await page.evaluate(id => location.hash = id, third.id);
+        await page.locator('[data-question="' + bank.questions.find(q => q.topic === third.id).id + '"]').waitFor();
+        release();
+        await page.waitForLoadState('networkidle');
+        assert.deepEqual(calls, [first.id, second.id, third.id]);
+        assert.equal(await page.locator('.work h2').innerText(), third.title);
+    } finally { release(); }
+});
+
+test('考点下载失败时可用原版完整题库，深链接题序保持一致', async t => {
+    const page = await browser.newPage();
+    t.after(() => page.close());
+    const topic = bank.topics[1];
+    await open(page, null, null, (route, url) => url.pathname.endsWith('/bank.json')
+        ? route.fulfill({json:bank}) : route.fulfill({status:503}));
+    await page.evaluate(id => location.hash = id, topic.id);
+    await page.locator('#question form').waitFor();
+    assert.equal(await page.locator('#question form').getAttribute('data-question'), bank.questions.find(q => q.topic === topic.id).id);
 });

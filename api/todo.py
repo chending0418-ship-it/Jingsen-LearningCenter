@@ -1,6 +1,7 @@
 """Learning Todo 公共端、Admin 管理端和 Admin 会话 API。"""
 
 import gzip
+import zlib
 from datetime import date, timedelta
 from typing import Literal, Optional
 
@@ -108,13 +109,47 @@ def undo_public_task_completion(task_id: str, return_today: bool = False):
         _raise_todo_error(error)
 
 
+def _dashboard_preview(snapshot: dict) -> dict:
+    """The overview needs this week and any earlier work still open during it."""
+    today = date.fromisoformat(snapshot["server_date"])
+    monday = today - timedelta(days=today.weekday())
+    start, end = monday.isoformat(), (monday + timedelta(days=6)).isoformat()
+    return {
+        "today": snapshot["server_date"],
+        "subjects": snapshot["subjects"],
+        "tasks": [
+            {key: task[key] for key in ("title", "subject_id", "planned_date", "completed_local_date") if key in task}
+            for task in snapshot["tasks"]
+            if start <= task["planned_date"] <= end
+            or (task["planned_date"] < start and
+                (not task.get("completed_local_date") or task["completed_local_date"] > start))
+        ],
+    }
+
+
 @admin_router.get("/dashboard")
 def get_admin_dashboard(request: Request):
-    body = JSONResponse(_service().admin_dashboard()).body
-    headers = {"Cache-Control": "private, no-store", "Vary": "Accept-Encoding"}
+    snapshot = _service().admin_dashboard()
+    headers = {"Cache-Control": "private, no-store", "Vary": "Accept, Accept-Encoding"}
     encodings = {value.strip().lower() for value in request.headers.get("accept-encoding", "").split(",")}
+    body = JSONResponse(snapshot).body
+    progressive = request.headers.get("accept") == "application/x-ndjson"
+    if progressive:
+        # One snapshot, two JSON lines. Flush at the boundary so a browser
+        # can paint the overview while the complete history is in transit.
+        first = JSONResponse(_dashboard_preview(snapshot)).body + b"\n"
+        body += b"\n"
+        headers["X-Accel-Buffering"] = "no"
+        if "gzip" in encodings:
+            encoder = zlib.compressobj(level=6, wbits=31)
+            body = (encoder.compress(first) + encoder.flush(zlib.Z_SYNC_FLUSH)
+                    + encoder.compress(body) + encoder.flush())
+            headers["Content-Encoding"] = "gzip"
+        else:
+            body = first + body
+        return Response(body, media_type="application/x-ndjson", headers=headers)
     if "gzip" in encodings and len(body) > 4096:
-        body = gzip.compress(body, compresslevel=1)
+        body = gzip.compress(body, compresslevel=6)
         headers["Content-Encoding"] = "gzip"
     return Response(body, media_type="application/json", headers=headers)
 
