@@ -10,6 +10,14 @@
 - 当前公网入口：`https://jingsen.cc/learningcenter/`。
 
 
+## 2026-12-20 English 新增每天 10 题的「过去式和分词」
+
+- 为练习在句子中判断过去式和过去分词，English 原 MAP Test 卡片暂时换为「过去式和分词」。保留原 MAP Test 页面逻辑、历史报告及「MAP 突击」入口和进度。
+- 按两张词表中的 130 个动词编写 390 道单空题和 65 道双空题。每天 Part A 6 道单句填空，Part C 4 道进阶情境填空（其中 2 道双空）。按北京时间换题，每天 12 个不同动词，连续 10 天不重复，第 11 天覆盖全部词库。
+- 在句中打字，可按 Enter 换空，提交后逐空核对，双空全对才计 1 题。按词表接受 dive、prove 的两种列明写法，be 按主语判定。订正保留正确的空和首次得分。当天答题进度只保存在当前浏览器，清除网站数据会丢失进度，不同步到其他设备或 Daily Reports。
+- 新增 `/english/verb-forms` 和对应静态资源，同时支持 `/learningcenter` 前缀。无需 AI、数据库变更、数据迁移或新依赖。回退时通过 PR 撤销入口与模块改动，按 `updateNew.md` 安全发布，保留服务器最新数据。
+- 本机 237 项 Python 和 35 项 JavaScript 测试通过。出题测试覆盖 260 个日期，Chrome、WebKit 检查 320 至 1440 像素六档宽度，并在本机服务验证漏填、双空错一空、订正、刷新续答、北京时间跨日和返回原模块。
+
 ## 2026-12-14 Learning Todo 缩短首屏和勾选等待时间
 
 - [功能 PR #100](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/100)，功能验证提交 `5e4c1671beb3d6a031357cfd55c984174b94c854`。

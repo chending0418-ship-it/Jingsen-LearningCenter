@@ -223,28 +223,28 @@
     color: var(--learn-ink) !important;
 }
 
-.learning-english #map-test-card {
+.learning-english #verb-forms-card {
     background: var(--learn-acid) !important;
     color: var(--learn-ink) !important;
 }
 
-.learning-english #map-test-card :is(p, .text-gray-500) {
+.learning-english #verb-forms-card :is(p, .text-gray-500) {
     color: #47463f !important;
 }
 
-.learning-english #map-test-card > div:first-child > div:last-child {
+.learning-english #verb-forms-card > div:first-child > div:last-child {
     border-radius: 50% !important;
     background: var(--learn-red) !important;
     box-shadow: none !important;
 }
 
-.learning-english #map-test-card > div:last-child > div {
+.learning-english #verb-forms-card > div:last-child > div {
     border: 1px solid rgba(18, 18, 18, .32);
     border-radius: 0 !important;
     background: transparent !important;
 }
 
-.learning-english #map-test-card .bg-blue-50 {
+.learning-english #verb-forms-card .bg-blue-50 {
     border-radius: 0 !important;
     background: var(--learn-ink) !important;
     color: white !important;
