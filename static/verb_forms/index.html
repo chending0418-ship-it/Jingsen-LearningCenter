@@ -5,13 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#f2f0e8">
     <title>过去式和分词 · English Learning</title>
-    <link rel="stylesheet" href="../static/verb_forms/style.css">
-    <script type="module" src="../static/verb_forms/sheet.js"></script>
+    <link rel="stylesheet" href="../static/verb_forms/style.css?v=2">
+    <script type="module" src="../static/verb_forms/sheet.js?v=2"></script>
 </head>
 <body>
     <nav aria-label="学习导航">
         <a href="../english">← 返回 English</a>
-        <time id="date"></time>
+        <div class="round-info"><time id="date"></time><strong id="round" aria-live="polite"></strong></div>
     </nav>
     <main>
         <form id="practice" autocomplete="off" novalidate>
@@ -38,6 +38,7 @@
                     <div id="meter" aria-hidden="true"></div>
                 </div>
                 <button type="submit" id="action">提交批改</button>
+                <button type="button" id="next-round" hidden>再练一组</button>
                 <p id="message" role="status"></p>
             </footer>
         </form>

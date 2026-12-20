@@ -36,6 +36,8 @@ nav a {
     text-decoration: none;
 }
 nav a:hover { text-decoration: underline; }
+.round-info { display: flex; align-items: center; gap: 1em; }
+#round { color: var(--blue); font-size: 15px; }
 time, .number, .kicker { font: 600 14px/1.4 var(--mono); }
 h1, h2, ol, p { margin: 0; }
 form {
@@ -144,6 +146,13 @@ button {
 }
 button:hover { background: var(--blue); }
 button:active { transform: translateY(1px); }
+.needs-correction #next-round {
+    margin-top: 10px;
+    border: 1px solid var(--blue);
+    background: transparent;
+    color: var(--blue);
+}
+.needs-correction #next-round:hover { background: #edf2ff; }
 #message:not(:empty) { margin-top: 12px; }
 @media (max-width: 900px) {
     form {
@@ -166,6 +175,8 @@ button:active { transform: translateY(1px); }
         background: var(--paper);
     }
     #message { grid-column: 1/-1; font-size: 15px; }
+    .needs-correction #next-round { grid-column: 2; grid-row: 2; margin-top: 6px; }
+    .needs-correction #message { grid-column: 1; grid-row: 2; }
     #message:not(:empty) { margin-top: 6px; }
     #meter { margin: 6px 0 0; gap: 2px; }
     input { scroll-margin-bottom: 130px; }
@@ -173,6 +184,7 @@ button:active { transform: translateY(1px); }
 @media (max-width: 520px) {
     body { padding: 0 12px; }
     nav { min-height: 52px; font-size: 15px; }
+    .round-info { gap: 8px; }
     time { font-size: 12px; }
     h2 { gap: 12px; font-size: 17px; }
     h2 span { padding: 11px 14px; font-size: 16px; }
