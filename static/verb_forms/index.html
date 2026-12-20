@@ -5,15 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#f2f0e8">
     <title>过去式和分词 · English Learning</title>
-    <link rel="stylesheet" href="../static/verb_forms/style.css?v=2">
-    <link rel="modulepreload" href="../static/verb_forms/practice.js?v=2">
+    <link rel="stylesheet" href="../static/verb_forms/style.css?v=3">
+    <link rel="modulepreload" href="../static/verb_forms/practice.js?v=3">
     <link rel="modulepreload" href="../static/verb_forms/bank.js">
-    <script type="module" src="../static/verb_forms/sheet.js?v=2"></script>
+    <script type="module" src="../static/verb_forms/sheet.js?v=3"></script>
 </head>
 <body>
     <nav aria-label="学习导航">
         <a href="../english">← 返回 English</a>
-        <div class="round-info"><time id="date"></time><strong id="round" aria-live="polite"></strong></div>
+        <div class="round-info"><time id="date"></time><strong id="round">10 题 · 12 空</strong></div>
     </nav>
     <main>
         <form id="practice" autocomplete="off" novalidate>
@@ -21,10 +21,13 @@
                 <div class="kicker" lang="en">Daily grammar</div>
                 <h1>过去式和分词</h1>
                 <p>根据句意，在空格里打出括号中动词的过去式或过去分词。双空题两空都对才得分。</p>
-                <p id="storage-warning" role="status" hidden>浏览器无法保存进度，请在本页完成练习。</p>
-                <a id="new-day" href="" hidden>打开今天的新题 →</a>
+                <p class="entry-note">刷新或重新进入会换一组新题。</p>
             </header>
-            <div id="paper">
+            <div id="loading">
+                <p role="status" id="load-status">正在出题…</p>
+                <button type="button" id="retry" hidden>重新获取</button>
+            </div>
+            <div id="paper" hidden>
                 <section aria-labelledby="part-a">
                     <h2 id="part-a"><span lang="en">Part A</span>单句填空</h2>
                     <ol id="singles"></ol>
@@ -34,7 +37,7 @@
                     <ol id="contexts" start="7"></ol>
                 </section>
             </div>
-            <footer>
+            <footer hidden>
                 <div class="summary">
                     <p id="progress" aria-live="polite"></p>
                     <div id="meter" aria-hidden="true"></div>

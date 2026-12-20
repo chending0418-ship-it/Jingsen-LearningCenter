@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {verbs, pairs} from '../static/verb_forms/bank.js';
-import {correct, dateSeed, paperFor, practiceDate, score} from '../static/verb_forms/practice.js';
+import {correct, paperFor, practiceDate, score} from '../static/verb_forms/practice.js';
 
-const start = dateSeed('2026-12-20');
+const start = 1;
 const bases = paper => paper.flatMap(q => q.blanks.map(b => b.base));
 
 test('photo bank has 130 unique verbs, complete prompts and a pair for each verb', () => {
@@ -20,7 +20,7 @@ test('photo bank has 130 unique verbs, complete prompts and a pair for each verb
     assert.deepEqual(paired.sort(), names.sort());
 });
 
-test('Shanghai midnight changes the paper, independent of device timezone', () => {
+test('the displayed date follows Shanghai time independently of the paper', () => {
     assert.equal(practiceDate(new Date('2026-12-31T15:59:59.999Z')), '2026-12-31');
     assert.equal(practiceDate(new Date('2026-12-31T16:00:00.000Z')), '2027-01-01');
     assert.deepEqual(paperFor(start), paperFor(start));

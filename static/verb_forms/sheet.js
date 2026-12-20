@@ -1,64 +1,74 @@
-import {practiceDate, dateSeed, paperFor, correct, score} from './practice.js?v=2';
+import {practiceDate, paperFor, correct, score} from './practice.js?v=3';
 
 const get = id => document.getElementById(id);
-const storageKey = 'english.verb-forms.v2';
 const date = get('date');
-
-function freshRound(day, sequence, round) {
-    const paper = paperFor(sequence);
-    return {
-        day, sequence, round, firstScore: null, submitted: false, fixed: [],
-        answers: Object.fromEntries(paper.flatMap(q => q.blanks.map(b => [b.base, ''])))
-    };
-}
-
-function readProgress() {
-    try {
-        return JSON.parse(localStorage.getItem(storageKey) ?? localStorage.getItem('english.verb-forms.v1'));
-    } catch (error) {
-        if (!(error instanceof SyntaxError)) get('storage-warning').hidden = false;
-        return null;
-    }
-}
-
-function load() {
-    const day = practiceDate();
-    const saved = readProgress();
-    const sequence = saved?.sequence ?? dateSeed(saved?.day);
-    if (!Number.isSafeInteger(sequence) || sequence < 0) return freshRound(day, dateSeed(day), 1);
-    // A new day restarts the displayed count, not the verb rotation.
-    if (saved.day !== day) return freshRound(day, sequence + 1, 1);
-    if (saved.answers && Array.isArray(saved.fixed)
-        && paperFor(sequence).every(q => q.blanks.every(b => typeof saved.answers[b.base] === 'string'))) {
-        return {...saved, sequence, round: saved.round ?? 1};
-    }
-    return freshRound(day, sequence, saved.round ?? 1);
-}
-
-let state = load();
-let paper = paperFor(state.sequence);
+let state;
+let paper;
+let pending;
 const form = get('practice');
 const action = get('action');
 const nextRound = get('next-round');
 const message = get('message');
 const inputs = new Map();
 
-function save() {
-    try {
-        // Don't let a stale tab write over a later round.
-        if (practiceDate() !== state.day || readProgress()?.sequence > state.sequence) return;
-        localStorage.setItem(storageKey, JSON.stringify(state));
-    } catch {
-        get('storage-warning').hidden = false;
-    }
+const footer = form.querySelector('footer');
+
+function showLoading() {
+    get('paper').hidden = true;
+    footer.hidden = true;
+    get('loading').hidden = false;
+    get('retry').hidden = true;
+    get('load-status').textContent = '正在出题…';
 }
 
-function updateDay() {
-    get('new-day').hidden = practiceDate() === state.day;
+async function startRound() {
+    if (pending) return;
+    const controller = new AbortController();
+    pending = controller;
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    if (!state) showLoading();
+    action.disabled = nextRound.disabled = true;
+    nextRound.textContent = '正在出题…';
+    try {
+        const response = await fetch('../api/english/verb-forms/next', {
+            method: 'POST', cache: 'no-store', signal: controller.signal,
+        });
+        if (!response.ok) throw new Error('Round unavailable');
+        const {sequence} = await response.json();
+        if (pending !== controller) return;
+        if (!Number.isSafeInteger(sequence) || sequence < 1) throw new Error('Invalid round');
+        const continuing = Boolean(state);
+        paper = paperFor(sequence);
+        state = {
+            firstScore: null, submitted: false, fixed: [],
+            answers: Object.fromEntries(paper.flatMap(q => q.blanks.map(b => [b.base, ''])))
+        };
+        date.dateTime = practiceDate();
+        date.textContent = date.dateTime.replaceAll('-', ' / ');
+        get('loading').hidden = true;
+        get('paper').hidden = footer.hidden = false;
+        message.classList.remove('error');
+        render();
+        window.scrollTo(0, 0);
+        if (continuing) editable()[0].focus({preventScroll: true});
+    } catch {
+        if (pending !== controller) return;
+        if (state) {
+            message.classList.add('error');
+            message.textContent = '未能获取新题，请再试一次。';
+        } else {
+            get('load-status').textContent = '未能获取新题，请检查网络后重试。';
+            get('retry').hidden = false;
+        }
+    } finally {
+        clearTimeout(timeout);
+        if (pending === controller) {
+            pending = null;
+            action.disabled = nextRound.disabled = false;
+            nextRound.textContent = '再练一组';
+        }
+    }
 }
-window.addEventListener('pageshow', updateDay);
-document.addEventListener('visibilitychange', updateDay);
-setInterval(updateDay, 60000);
 
 function field(b, number, index) {
     const label = document.createElement('label');
@@ -124,10 +134,6 @@ function progress() {
 }
 
 function render() {
-    date.dateTime = state.day;
-    date.textContent = state.day.replaceAll('-', ' / ');
-    get('round').textContent = '第 ' + state.round + ' 组';
-    updateDay();
     inputs.clear();
     const rows = paper.map(row);
     get('singles').replaceChildren(...rows.slice(0, 6));
@@ -164,7 +170,6 @@ form.addEventListener('input', event => {
         message.classList.remove('error');
     }
     progress();
-    save();
 });
 
 form.addEventListener('keydown', event => {
@@ -177,21 +182,13 @@ form.addEventListener('keydown', event => {
     else form.requestSubmit();
 });
 
-nextRound.addEventListener('click', () => {
-    if (!state.submitted) return;
-    const day = practiceDate();
-    state = readProgress()?.sequence > state.sequence
-        ? load()
-        : freshRound(day, state.sequence + 1, day === state.day ? state.round + 1 : 1);
-    paper = paperFor(state.sequence);
-    save();
-    render();
-    window.scrollTo(0, 0);
-    editable()[0]?.focus({preventScroll: true});
-});
+nextRound.addEventListener('click', startRound);
+get('retry').addEventListener('click', startRound);
 
 form.addEventListener('submit', event => {
     event.preventDefault();
+    if (pending || !state) return;
+    message.classList.remove('error');
     if (state.submitted) {
         if (score(paper, state.answers) === paper.length) return;
         state.fixed = [];
@@ -213,13 +210,22 @@ form.addEventListener('submit', event => {
         state.firstScore ??= score(paper, state.answers);
         state.submitted = true;
     }
-    save();
     render();
     if (!state.submitted) focusField(editable()[0]);
     else if (form.querySelector('.wrong')) focusField(form.querySelector('.wrong'));
     else window.scrollTo(0, 0);
 });
 
-for (const _ of paper) get('meter').append(document.createElement('span'));
-save();
-render();
+// A restored history entry must not show the previous worksheet or its answers.
+window.addEventListener('pagehide', () => {
+    pending?.abort();
+    pending = null;
+    state = null;
+    showLoading();
+});
+window.addEventListener('pageshow', event => {
+    if (event.persisted) startRound();
+});
+
+for (let i = 0; i < 10; i++) get('meter').append(document.createElement('span'));
+startRound();
