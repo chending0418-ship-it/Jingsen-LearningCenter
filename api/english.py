@@ -1,7 +1,9 @@
 """
 英语学科 API 路由
 """
-from fastapi import APIRouter, BackgroundTasks, Query, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, HTTPException
+from database import database_for_data_root
+from services.family_chat_session import same_origin
 from services.english_service import EnglishService
 from models.schemas import GenerateRequest, GenerationJobResponse, QuestionsResponse, ErrorResponse, LibraryInfo, SubmitRequest, GradeResponse
 from services.generation_job_service import GenerationJobNotFound, get_generation_job_service
@@ -14,6 +16,20 @@ router = APIRouter(prefix="/api/english", tags=["English"])
 # 初始化服务
 english_service = EnglishService()
 generation_job_service = get_generation_job_service()
+
+
+@router.post("/verb-forms/next", dependencies=[Depends(same_origin)])
+def next_verb_sheet():
+    """Allocate one position in the shared rotation, even across workers and devices."""
+    with database_for_data_root().transaction() as db:
+        row = db.execute("""
+            INSERT INTO app_state (key, value, updated_at)
+            VALUES ('verb_forms_sequence_v1', '1', CURRENT_TIMESTAMP)
+            ON CONFLICT(key) DO UPDATE
+                SET value = CAST(value AS INTEGER) + 1, updated_at = CURRENT_TIMESTAMP
+            RETURNING value
+        """).fetchone()
+    return {"sequence": int(row["value"])}
 
 
 @router.post("/generation-jobs", response_model=GenerationJobResponse, status_code=202)

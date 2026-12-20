@@ -28,11 +28,6 @@ function double(sentence) {
     return {text, blanks};
 }
 
-// The original date seed keeps existing worksheets and saved answers intact.
-export function dateSeed(date) {
-    return Date.parse(date) / 86400000;
-}
-
 export function paperFor(sequence) {
     const a = [], c = [];
     // Walk six pairs per round. 23 and 65 are coprime, so the next 65 pairs
@@ -52,7 +47,7 @@ export function paperFor(sequence) {
             c.push(pair);
         }
     }
-    // Mix the forms without changing the current paper on reload.
+    // Shuffle Part A consistently for a given position in the rotation.
     let seed = sequence;
     for (let i = a.length - 1; i > 0; i--) {
         seed = (seed * 16807) % 2147483647;
