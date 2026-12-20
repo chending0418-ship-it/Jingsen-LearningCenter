@@ -10,6 +10,14 @@
 - 当前公网入口：`https://jingsen.cc/learningcenter/`。
 
 
+## 2026-12-20 「过去式和分词」生产发布与验收
+
+- [功能 PR #102](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/102) 已合并。验证提交 `9189b03d763aded00f9764795538c9052f796099`，生产从 `e4cb554` 更新到 GitHub 合并提交 `da97c8e8fbc1d17586800284316a05dee3025348`，两份功能代码逐文件一致。已确认 [English](https://jingsen.cc/learningcenter/english) 第二个入口打开[今日练习](https://jingsen.cc/learningcenter/english/verb-forms)。
+- 暂停写入后运行 `update_safe.sh`，数据快照为 `backups/releases/20261220-104519-26088`，旧代码备份为 `backups/verb-forms-code-20261220-104517-6IMDeA`。没有依赖变化，幂等迁移返回 `migrated: false`。数据清单、词库专项清单、环境配置、SQLite 完整性和外键检查均通过。
+- 重启前与快照比对，4,912 条词条的词库归属、内容、标准化文本和排序一致。已有归档处理刷新了 58 条归档词条内部元数据及自增序列，没有外键引用这些 ID。其余业务表逐行一致，包括 MAP 进度、337 条报告、2,499 条任务、6,039 条任务历史和 44 条积分流水。
+- 受管服务重启后内部健康检查通过，公网门户和新页面可访问。Chrome 桌面、WebKit 手机视口使用独立浏览器上下文，验证 Word Palace、保留的 MAP 突击、每日 10 题、双空错一空判 9 分、订正到 10 分、刷新保留首次成绩和模拟北京时间跨日换题。未上传测试作答。
+- 后台登录后核验 60 个活动词库、5 个归档词库、635 条技能、报告历史和 Todo 管理页数据。任务完成、撤销及积分复原使用隔离的快照副本验证。回退通过 PR 撤销功能并按 `updateNew.md` 重新发布，保留最新生产数据。当天进度仍限当前浏览器。
+
 ## 2026-12-20 English 新增每天 10 题的「过去式和分词」
 
 - 为练习在句子中判断过去式和过去分词，English 原 MAP Test 卡片暂时换为「过去式和分词」。保留原 MAP Test 页面逻辑、历史报告及「MAP 突击」入口和进度。
