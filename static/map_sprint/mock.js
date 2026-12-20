@@ -164,7 +164,9 @@ function reviewList(title, indices, expanded) {
 
 async function load() {
     try {
-        const response = await fetch(new URL('../static/map_sprint/bank.json', document.baseURI));
+        const initial = window.mapMockBankRequest;
+        delete window.mapMockBankRequest;
+        const response = (await initial) || await fetch(new URL('../static/map_sprint/bank.json', document.baseURI));
         if (!response.ok) throw new Error('bank');
         bank = await response.json();
         byId = new Map(bank.questions.map(q => [q.id, q]));

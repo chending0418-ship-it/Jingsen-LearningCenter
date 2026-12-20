@@ -172,3 +172,48 @@ test('考点下载失败时可用原版完整题库，深链接题序保持一�
     await page.locator('#question form').waitFor();
     assert.equal(await page.locator('#question form').getAttribute('data-question'), bank.questions.find(q => q.topic === topic.id).id);
 });
+
+test('快速离开不启动整库下载，停留后仍能离线切换考点', async t => {
+    const page = await browser.newPage();
+    t.after(() => page.close());
+    const requests = [];
+    page.on('request', r => requests.push(new URL(r.url()).pathname));
+    await page.clock.install();
+    await open(page, null);
+    await page.locator('#resume').click();
+    await page.locator('#question form').waitFor();
+    assert.equal(requests.filter(s => s.endsWith('/catalog')).length, 1);
+    assert.equal(requests.filter(s => s.endsWith('/bank.json')).length, 0);
+    const offlineCopy = page.waitForResponse(r => r.url().endsWith('/bank.json'));
+    await page.clock.fastForward(2500);
+    await (await offlineCopy).finished();
+    await page.waitForLoadState('networkidle');
+    await page.context().setOffline(true);
+    await page.evaluate(id => location.hash = id, bank.topics[2].id);
+    await page.locator('[data-question="' + bank.questions.find(q => q.topic === bank.topics[2].id).id + '"]').waitFor();
+    assert.equal(requests.filter(s => s.includes('/bank/')).length, 1);
+});
+
+test('模拟卷首屏复用同一次题库请求，生成和刷新不改动题号与顺序', async t => {
+    const page = await browser.newPage();
+    t.after(() => page.close());
+    let count = 0;
+    await page.route('**/*', route => {
+        const url = new URL(route.request().url());
+        if (url.origin !== 'http://map.test') return route.abort();
+        if (url.pathname.endsWith('/bank.json')) count++;
+        const file = url.pathname.endsWith('/map-mock') ? 'mock.html'
+            : url.pathname.endsWith('/learning_front_theme.css') ? '../learning_front_theme.css' : path.basename(url.pathname);
+        return route.fulfill({path: path.join(assets, file)});
+    });
+    await page.goto(base.replace('map-sprint', 'map-mock'));
+    await page.getByRole('button', {name:'生成模拟卷'}).click();
+    assert.equal(await page.locator('#screen select option').count(), 25);
+    assert.equal(count, 1);
+    const ids = () => page.evaluate(() => JSON.parse(sessionStorage.getItem('jingsen.map-mock.v2')).ids);
+    const first = await ids();
+    await page.reload();
+    await page.locator('#screen [data-question]').waitFor();
+    assert.equal(count, 2);
+    assert.deepEqual(await ids(), first);
+});
