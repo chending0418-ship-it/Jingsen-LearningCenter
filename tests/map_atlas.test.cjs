@@ -15,11 +15,12 @@ before(async () => {
 });
 after(async () => { await browser?.close(); });
 
-async function open(page, progress) {
+async function open(page, progress, hold) {
     await page.route('**/*', async route => {
         const url = new URL(route.request().url());
         if (url.origin !== 'http://map.test') return route.abort();
         if (url.pathname.endsWith('/progress')) {
+            if (hold) await hold;
             return route.fulfill({status: progress ? 200 : 401, json: progress || {}});
         }
         if (url.pathname.endsWith('/rounds')) return route.fulfill({json: {rounds: {}}});
@@ -30,7 +31,7 @@ async function open(page, progress) {
         return route.fulfill({path: path.join(assets, path.basename(url.pathname))});
     });
     await page.goto(base);
-    await page.locator('.topic-row').first().waitFor();
+    await page.locator(hold ? '.topic-row' : '.topic-row[href]').first().waitFor();
 }
 
 test('目录按曾答对统计完成，错题按最近作答统计，定位和筛选不会改写进度', async () => {
@@ -86,4 +87,28 @@ test('手机可展开分类、选择考点和筛查空目录，访客可找到�
         assert.equal(await page.locator('#family-password').isVisible(), true);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     } finally { await page.close(); }
+});
+
+test('慢同步时只先展示目录，确认进度后才允许练习', async () => {
+    const page = await browser.newPage();
+    let release;
+    const hold = new Promise(resolve => { release = resolve; });
+    try {
+        const topic = bank.topics[0];
+        const records = Object.fromEntries(bank.questions.filter(q => q.topic === topic.id).map(q => [q.id, 'correct']));
+        await open(page, {records, reviews: {}, rounds: {}}, hold);
+        assert.equal(await page.locator('#atlas-screen').getAttribute('aria-busy'), 'true');
+        assert.equal(await page.locator('#resume').isVisible(), false);
+        assert.equal(await page.locator('#resume').getAttribute('href'), null);
+        assert.equal(await page.locator('.topic-row[href], .topic-row.done, .topic-row.pending').count(), 0);
+        assert.equal(await page.locator('.topic-row .state').first().isVisible(), false);
+        release();
+        await page.locator('.topic-row[href]').first().waitFor();
+        assert.equal(await page.locator('#atlas-screen').getAttribute('aria-busy'), 'false');
+        assert.equal(await page.locator('#finished').innerText(), '1');
+        assert.equal(await page.locator('#resume').isVisible(), true);
+    } finally {
+        release();
+        await page.close();
+    }
 });

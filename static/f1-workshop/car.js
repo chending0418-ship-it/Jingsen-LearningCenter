@@ -1,5 +1,6 @@
 "use strict";
 function decodeLocalAsset(text) {
+  if (Uint8Array.fromBase64) return Uint8Array.fromBase64(text);
   const binary = atob(text),
     bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
@@ -8,13 +9,13 @@ function decodeLocalAsset(text) {
 async function buildCar() {
   const bytes = decodeLocalAsset(window.RB22_DATA);
   delete window.RB22_DATA;
-  const stream = new Blob([bytes])
-    .stream()
-    .pipeThrough(new DecompressionStream("gzip"));
-  const gltf = await new THREE.GLTFLoader().parseAsync(
-    await new Response(stream).arrayBuffer(),
-    "",
-  );
+  // Same glTF, including the exact mesh, texture bytes and part metadata.
+  // Keep script assets for offline file:// use without a server or a fetch.
+  const raw = fzstd.decompress(bytes);
+  const model = raw.byteLength === raw.buffer.byteLength
+    ? raw.buffer
+    : raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
+  const gltf = await new THREE.GLTFLoader().parseAsync(model, "");
   // The source points towards +Z. The viewer uses -X forward, +Z driver's left.
   gltf.scene.rotation.y = -Math.PI / 2;
   gltf.scene.updateMatrixWorld(true);

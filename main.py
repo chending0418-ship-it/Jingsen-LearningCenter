@@ -129,6 +129,11 @@ async def serve_portal():
     return serve_static_file("static/portal.html", "Portal page not found")
 
 
+@app.get("/static/learning_utilities.css", include_in_schema=False)
+async def serve_learning_utilities():
+    return serve_static_file("static/learning_utilities.css", "Learning utilities not found")
+
+
 @app.get("/static/admin_learning_theme.css", include_in_schema=False)
 async def serve_admin_learning_theme():
     """提供 Learning Center Admin 各页面共用的紧凑视觉主题。"""

@@ -895,12 +895,16 @@ class ReportRepository:
 
     def read_all(self) -> Dict[str, Any]:
         with self.database.read() as connection:
+            # Read a consistent snapshot with two queries regardless of report count.
+            connection.execute("BEGIN")
+            by_report = {}
+            for row in connection.execute("SELECT report_id, payload_json FROM practice_report_items ORDER BY report_id, position"):
+                by_report.setdefault(row["report_id"], []).append(_load(row["payload_json"], {}))
             reports = []
-            for row in connection.execute("SELECT * FROM practice_reports ORDER BY position").fetchall():
+            for row in connection.execute("SELECT id, payload_json FROM practice_reports ORDER BY position"):
                 item = _load(row["payload_json"], {})
-                details = [_load(value["payload_json"], {}) for value in connection.execute("SELECT payload_json FROM practice_report_items WHERE report_id=? ORDER BY position", (row["id"],)).fetchall()]
-                if details:
-                    item["details"] = details
+                if row["id"] in by_report:
+                    item["details"] = by_report[row["id"]]
                 reports.append(item)
         return {"version": 1, "reports": reports}
 

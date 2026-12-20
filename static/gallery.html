@@ -8,7 +8,7 @@
     <title>Gallery — Jingsen</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
     <style>
         :root { --paper:#eceae1; --ink:#121212; --blue:#1646d8; --line:rgba(18,18,18,.24); --pad:clamp(20px,4vw,64px); }
         * { box-sizing:border-box; }
@@ -77,6 +77,18 @@
             return node;
         }
 
+        // The grid can paint before full camera files compete for bandwidth.
+        // Keep the original URL and full detail for every photo the user sees.
+        const originals = 'IntersectionObserver' in window && new IntersectionObserver(entries => {
+            for (const entry of entries) {
+                if (!entry.isIntersecting) continue;
+                const image = entry.target;
+                originals.unobserve(image);
+                image.fetchPriority = 'low';
+                image.src = image.dataset.original;
+            }
+        });
+
         function render(items) {
             count.textContent = `${String(items.length).padStart(2,'0')} FRAMES IN THE ARCHIVE`;
             if (!items.length) { empty.hidden = false; gallery.hidden = true; return; }
@@ -86,7 +98,18 @@
                 article.style.animationDelay = `${Math.min(index * 70, 500)}ms`;
                 const figure = element('figure');
                 const image = element('img');
-                image.src = item.image_url; image.alt = item.alt; image.loading = index < 3 ? 'eager' : 'lazy'; image.decoding = 'async';
+                image.alt = item.alt;
+                image.loading = index === 0 ? 'eager' : 'lazy';
+                image.decoding = 'async';
+                image.fetchPriority = index === 0 ? 'high' : 'auto';
+                if (originals) {
+                    image.dataset.original = item.image_url;
+                    image.addEventListener('load', () => originals.observe(image), {once:true});
+                    image.addEventListener('error', () => {
+                        if (image.getAttribute('src') !== item.image_url) image.src = item.image_url;
+                    }, {once:true});
+                    image.src = item.image_url.replace(/\/image$/, '/preview');
+                } else image.src = item.image_url;
                 figure.append(image);
                 const meta = element('div','meta');
                 const copy = element('div'); copy.append(element('h2','',item.title));

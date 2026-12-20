@@ -19,3 +19,8 @@ https://www.redbullracing.com/int-en/cars/rb22
 
 Renderer, glTF loader and RGBE loader: Three.js r160, MIT.
 See vendor/THREE-LICENSE.txt.
+
+The adapted glTF is stored losslessly in rb22-data.js (Zstandard level 19 with checksum).
+Decoded glTF SHA-256: 1e7cd3f85980a26ada6eacfb67b61b71556698c90e9f435b14077e79298d8fe4
+Zstandard decoder: fzstd 0.1.1, MIT, https://github.com/101arrowz/fzstd
+See vendor/FZSTD-LICENSE.txt.

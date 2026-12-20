@@ -1,5 +1,5 @@
 import {el, marked, content, inputGroup, selection, limitChoices, isAnswered, responseIsCorrect} from './question.js';
-import {createAtlas} from './atlas.js?v=20261207';
+import {createAtlas} from './atlas.js?v=20261220';
 import {createProgress} from './progress.js';
 
 (() => {
@@ -130,7 +130,7 @@ import {createProgress} from './progress.js';
         node.scrollIntoView({block: 'start'});
     }
 
-    function overview() {
+    function overview(loading = false) {
         const rows = topics.map(topic => {
             const qs = inTopic(topic.id);
             const done = qs.filter(isDone).length;
@@ -146,7 +146,7 @@ import {createProgress} from './progress.js';
         if (resume === pool || (last === resume && !resume.complete) || (resume.started && !resume.complete)) resumeLabel = '继续上次练习';
         else if (resume.complete) resumeLabel = '回顾已完成考点';
         else if (store.records.size) resumeLabel = '练习下一个考点';
-        renderAtlas({topics: rows, lastTopic: store.lastTopic, wrongCount, resume, resumeLabel});
+        renderAtlas({topics: rows, lastTopic: store.lastTopic, wrongCount, resume, resumeLabel, loading});
     }
 
     function original(q) {
@@ -388,7 +388,18 @@ import {createProgress} from './progress.js';
                 if (!screen.querySelector('#question').dataset.replay &&
                     (!form || (!form.dataset.started && pendingQuestions()[0]?.id !== form.dataset.question))) topicPage(false);
             }, showSync);
-            await store.sync();
+            // Show the read-only directory on a slow connection. Never select a
+            // practice round or expose cached mastery before accepting reset tokens.
+            const preview = setTimeout(() => {
+                if (location.hash) return;
+                overview(true);
+                atlasScreen.hidden = false;
+            }, 140);
+            try {
+                await store.sync();
+            } finally {
+                clearTimeout(preview);
+            }
             route();
             rendered = true;
         } catch {
