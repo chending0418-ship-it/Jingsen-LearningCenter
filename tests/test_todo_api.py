@@ -327,3 +327,41 @@ def test_dashboard_and_inline_completion_keep_public_and_private_data_separate(t
             assert "history" not in item
             assert item["parent_note"] == "仅家长可见" and item["end_date"] == "2026-09-01"
             assert item == {key: full[key] for key in item}
+
+
+def test_dashboard_stream_is_one_authenticated_snapshot_with_carryover(tmp_path, monkeypatch):
+    import json
+    from unittest.mock import Mock
+    from api import todo
+
+    monkeypatch.setenv("SQLITE_DATABASE_PATH", str(tmp_path / "todo.sqlite3"))
+    monkeypatch.setattr(config, "ADMIN_PASSWORD", "todo-test-password")
+    rows = [
+        {"title": "上周已完成", "planned_date": "2026-07-01", "completed_local_date": "2026-07-27"},
+        {"title": "上周未完成", "planned_date": "2026-07-01"},
+        {"title": "本周补做", "planned_date": "2026-07-12", "completed_local_date": "2026-07-28"},
+        {"title": "本周一", "planned_date": "2026-07-27"},
+        {"title": "周日", "planned_date": "2026-08-02", "parent_note": "private\n" * 1000},
+        {"title": "下周", "planned_date": "2026-08-03"},
+    ]
+    snapshot = dict(server_date="2026-07-28", tasks=rows, subjects=[], points={}, comments={}, backups=[])
+    service = Mock()
+    service.admin_dashboard.return_value = snapshot
+    monkeypatch.setattr(todo, "_service", lambda: service)
+    with TestClient(app) as client:
+        url = "/api/admin/todo/dashboard"
+        headers = {"Accept": "application/x-ndjson"}
+        assert client.get(url, headers=headers).status_code == 401
+        service.admin_dashboard.assert_not_called()
+        client.post("/api/admin/session", json={"password": "todo-test-password"}).raise_for_status()
+        for encoding in ("gzip", "identity"):
+            service.reset_mock()
+            res = client.get(url, headers={**headers, "Accept-Encoding": encoding})
+            service.admin_dashboard.assert_called_once_with()
+            assert res.headers["cache-control"] == "private, no-store"
+            assert res.headers.get("content-encoding", "identity") == encoding
+            preview, complete = map(json.loads, res.content.splitlines())
+            assert complete == snapshot
+            assert [t["title"] for t in preview["tasks"]] == [t["title"] for t in rows[1:5]]
+            assert "parent_note" not in preview["tasks"][-1]
+        assert client.get(url).json() == snapshot

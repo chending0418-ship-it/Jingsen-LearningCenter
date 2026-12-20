@@ -5,6 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
     <meta name="theme-color" content="#F6F7F4">
+    <script>
+        const BASE_PATH = window.location.pathname.startsWith('/learningcenter') ? '/learningcenter' : '';
+        const withBasePath = path => `${BASE_PATH}${path}`;
+        const query = new URLSearchParams(window.location.search);
+        const DEMO_MODE = query.get('demo') === '1';
+        // Start the private request while the rest of this document downloads.
+        const dashboardPath = '/api/admin/todo/dashboard';
+        const initialDashboard = DEMO_MODE ? null : fetch(withBasePath(dashboardPath), {
+            cache: 'no-store', headers: {Accept: 'application/x-ndjson'}
+        }).catch(() => null);
+    </script>
     <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
     <title>Todo 管理 - Jingsen Learning Center</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -1146,10 +1157,6 @@
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
     <script>
-        const BASE_PATH = window.location.pathname.startsWith('/learningcenter') ? '/learningcenter' : '';
-        const withBasePath = path => `${BASE_PATH}${path}`;
-        const query = new URLSearchParams(window.location.search);
-        const DEMO_MODE = query.get('demo') === '1';
         const WEEKDAY_NAMES = ['周日','周一','周二','周三','周四','周五','周六'];
         const SUBJECT_PALETTE = [
             ['湖青', '#007F88'], ['莓紫', '#9D3879'], ['芥黄', '#87651A'],
@@ -1297,14 +1304,46 @@
             ];
         }
 
-        async function loadAdminData() {
+        async function readInitialDashboard() {
+            const response = await initialDashboard;
+            if (!response) return apiRequest(dashboardPath);
+            if (response.status === 401) {
+                window.location.href = '/admin?next=' + encodeURIComponent('/admin/learningcenter/todo');
+            }
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            if (!response.headers.get('content-type')?.includes('application/x-ndjson')) {
+                return response.json(); // Compatible with servers returning plain JSON.
+            }
+            if (!response.body?.getReader) return JSON.parse((await response.text()).split('\n')[1]);
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let text = '';
+            let previewed = false;
+            while (true) {
+                const {done, value} = await reader.read();
+                text += decoder.decode(value, {stream: !done});
+                if (!previewed && text.includes('\n')) {
+                    const split = text.indexOf('\n');
+                    const preview = JSON.parse(text.slice(0, split));
+                    previewed = true;
+                    text = text.slice(split + 1);
+                    // The preview is never assigned to state or used by any editor.
+                    if (!text.endsWith('\n')) renderOverview(preview);
+                }
+                if (done) break;
+            }
+            if (!previewed) throw new Error('Incomplete dashboard');
+            return JSON.parse(text);
+        }
+
+        async function loadAdminData(initial = false) {
             if (DEMO_MODE) {
                 seedDemoData();
                 renderCurrentView();
                 return;
             }
             try {
-                const dashboard = await apiRequest('/api/admin/todo/dashboard');
+                const dashboard = initial ? await readInitialDashboard() : await apiRequest(dashboardPath);
                 state.today = dashboard.server_date;
                 const previousTasks = new Map(state.tasks.map(task => [task.id, task]));
                 state.tasks = dashboard.tasks.map(task => {
@@ -1329,15 +1368,15 @@
             }
         }
 
-        function subjectById(id) { return state.subjects.find(subject => subject.id === id) || { name:'其他', color:'#6B7280' }; }
+        function subjectById(id, data = state) { return data.subjects.find(subject => subject.id === id) || { name:'其他', color:'#6B7280' }; }
         function subjectColor(subject) { return subject.display_color || subject.color; }
         function activeTask(task) { return task.lifecycle_status !== 'voided' && task.lifecycle_status !== 'cancelled'; }
-        function taskStatus(task) {
+        function taskStatus(task, data = state) {
             if (task.completed_local_date) return 'done';
-            if (task.planned_date < state.today) return 'overdue';
+            if (task.planned_date < data.today) return 'overdue';
             return 'pending';
         }
-        function tasksForDate(value) { return state.tasks.filter(task => activeTask(task) && task.planned_date === value); }
+        function tasksForDate(value, data = state) { return data.tasks.filter(task => activeTask(task) && task.planned_date === value); }
         function startOfWeek(value) {
             const date = dateFromIso(value);
             const delta = (date.getDay() + 6) % 7;
@@ -1345,19 +1384,29 @@
             return isoDate(date);
         }
 
-        function dayInfo(value) {
-            const tasks = tasksForDate(value);
+        function dayInfo(value, data = state) {
+            const tasks = tasksForDate(value, data);
             const done = tasks.filter(task => task.completed_local_date && task.completed_local_date <= value).length;
-            const carryover = value > state.today ? 0 : state.tasks.filter(task => activeTask(task) && task.planned_date < value && (!task.completed_local_date || task.completed_local_date > value)).length;
+            const carryover = value > data.today ? 0 : data.tasks.filter(task => activeTask(task) && task.planned_date < value && (!task.completed_local_date || task.completed_local_date > value)).length;
             const unfinishedScheduled = tasks.some(task => task.completed_local_date !== value);
             let color = 'gray';
-            if (value > state.today) color = 'future';
+            if (value > data.today) color = 'future';
             else if (carryover > 0 || unfinishedScheduled) color = 'yellow';
             else if (tasks.length > 0 && done === tasks.length) color = 'green';
             return { tasks, done, total:tasks.length, carryover, color };
         }
 
-        function switchView(viewName) {
+        // Queue early navigation until the complete snapshot is available.
+        // Only the latest destination should win if the user changes their mind.
+        let pendingNavigation = 0;
+        function switchView(viewName, date) {
+            const turn = ++pendingNavigation;
+            if (!state.today && viewName !== 'timetable') {
+                return ready.then(() => {
+                    if (turn === pendingNavigation) switchView(viewName, date);
+                });
+            }
+            if (date) document.getElementById('day-picker').value = date;
             document.querySelectorAll('.view').forEach(view => view.classList.toggle('active', view.id === `view-${viewName}`));
             document.querySelectorAll('.nav-tab[data-view]').forEach(tab => {
                 const isCurrent = tab.dataset.view === viewName;
@@ -1412,13 +1461,13 @@
             renderView(document.querySelector('.view.active').id.slice(5));
         }
 
-        function renderOverview() {
-            const todayTasks = tasksForDate(state.today);
-            const done = todayTasks.filter(task => task.completed_local_date === state.today).length;
+        function renderOverview(data = state) {
+            const todayTasks = tasksForDate(data.today, data);
+            const done = todayTasks.filter(task => task.completed_local_date === data.today).length;
             const pending = todayTasks.length - todayTasks.filter(task => task.completed_local_date).length;
-            const overdue = state.tasks.filter(task => activeTask(task) && !task.completed_local_date && task.planned_date < state.today);
+            const overdue = data.tasks.filter(task => activeTask(task) && !task.completed_local_date && task.planned_date < data.today);
             const rate = todayTasks.length ? Math.round(done / todayTasks.length * 100) : 0;
-            document.getElementById('overview-date').textContent = formatDate(state.today, { year:'numeric' });
+            document.getElementById('overview-date').textContent = formatDate(data.today, { year:'numeric' });
             document.getElementById('metric-total').textContent = todayTasks.length;
             document.getElementById('metric-done').textContent = done;
             document.getElementById('metric-pending').textContent = pending;
@@ -1431,18 +1480,18 @@
 
             const list = [...overdue.slice(0,2), ...todayTasks.filter(task => !task.completed_local_date).slice(0,3)];
             document.getElementById('overview-task-list').innerHTML = list.length ? list.map(task => {
-                const subject = subjectById(task.subject_id);
-                const status = taskStatus(task);
-                return `<div class="mini-task" style="--subject:${escapeHtml(subjectColor(subject))}"><span class="mini-task-dot"></span><div><div class="mini-task-title">${escapeHtml(task.title)}</div><div class="mini-task-meta">${escapeHtml(subject.name)} · ${task.planned_date === state.today ? '今天' : task.planned_date}</div></div><span class="mini-status ${status === 'done' ? 'done' : ''}">${status === 'overdue' ? '逾期' : status === 'done' ? '完成' : '待办'}</span></div>`;
+                const subject = subjectById(task.subject_id, data);
+                const status = taskStatus(task, data);
+                return `<div class="mini-task" style="--subject:${escapeHtml(subjectColor(subject))}"><span class="mini-task-dot"></span><div><div class="mini-task-title">${escapeHtml(task.title)}</div><div class="mini-task-meta">${escapeHtml(subject.name)} · ${task.planned_date === data.today ? '今天' : task.planned_date}</div></div><span class="mini-status ${status === 'done' ? 'done' : ''}">${status === 'overdue' ? '逾期' : status === 'done' ? '完成' : '待办'}</span></div>`;
             }).join('') : '<div class="empty">今天没有待处理任务</div>';
 
-            const weekStart = startOfWeek(state.today);
-            document.getElementById('overview-week').innerHTML = Array.from({length:7},(_,index) => weekDayButton(addDays(weekStart,index))).join('');
+            const weekStart = startOfWeek(data.today);
+            document.getElementById('overview-week').innerHTML = Array.from({length:7},(_,index) => weekDayButton(addDays(weekStart,index), data)).join('');
         }
 
-        function weekDayButton(value) {
-            const info = dayInfo(value);
-            const todayClass = value === state.today ? 'today' : '';
+        function weekDayButton(value, data = state) {
+            const info = dayInfo(value, data);
+            const todayClass = value === data.today ? 'today' : '';
             return `<button class="week-day ${info.color} ${todayClass}" type="button" onclick="openDate('${value}')"><span class="week-name">${WEEKDAY_NAMES[dateFromIso(value).getDay()]}</span><span class="week-date">${dateFromIso(value).getDate()}</span><span class="week-count">${info.done}/${info.total}${info.carryover ? ' · 有逾期' : ''}</span></button>`;
         }
 
@@ -1527,8 +1576,7 @@
         }
 
         function openDate(value) {
-            document.getElementById('day-picker').value = value;
-            switchView('day');
+            switchView('day', value);
         }
 
         function renderWeekView() {
@@ -1971,6 +2019,7 @@
         }
 
         function openTaskModal(date = state.today) {
+            if (!state.today) return ready.then(() => openTaskModal(date || state.today));
             document.getElementById('task-form').reset();
             renderTaskSubjectOptions();
             document.getElementById('task-id').value = '';
@@ -2174,7 +2223,7 @@
             window.location.href = withBasePath('/portal');
         }
 
-        loadAdminData();
+        const ready = loadAdminData(true);
     </script>
 </body>
 </html>

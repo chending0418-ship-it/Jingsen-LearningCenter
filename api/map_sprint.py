@@ -1,4 +1,5 @@
 """Jingsen's shared MAP practice record, merged atomically across family devices."""
+import hashlib
 import json
 from functools import lru_cache
 from pathlib import Path
@@ -6,6 +7,7 @@ from typing import Annotated
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StringConstraints
 
 from database import database_for_data_root
@@ -56,6 +58,36 @@ class Progress(BaseModel):
 def question_bank():
     path = Path(__file__).resolve().parents[1] / "static/map_sprint/bank.json"
     return json.loads(path.read_text("utf-8"))
+
+
+@lru_cache(maxsize=1)
+def bank_catalog():
+    # Progress needs every canonical and retired ID, but no prompts or answers.
+    bank = question_bank()
+    version = hashlib.sha256(JSONResponse(bank).body).hexdigest()[:20]
+    return {
+        "version": version,
+        "topics": bank["topics"],
+        "questions": [{k: q[k] for k in ("id", "topic", "alsoFrom") if k in q}
+                      for q in bank["questions"]],
+    }
+
+
+@router.get("/catalog")
+def public_catalog():
+    # These two responses contain only data from the public static bank.
+    # Never put learner state or round tokens in the cacheable responses.
+    return JSONResponse(bank_catalog(), headers={"Cache-Control": "public, max-age=300"})
+
+
+@router.get("/bank/{topic}")
+def topic_questions(topic: str, v: str):
+    if v != bank_catalog()["version"]:
+        raise HTTPException(409, "题库已更新，请刷新页面。")
+    rows = [q for q in question_bank()["questions"] if q["topic"] == topic]
+    if not rows:
+        raise HTTPException(404, "找不到这个考点")
+    return JSONResponse(rows, headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 
 @lru_cache(maxsize=1)
