@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {verbs, pairs} from '../static/verb_forms/bank.js';
-import {correct, dailyPaper, practiceDate, score} from '../static/verb_forms/practice.js';
+import {correct, dateSeed, paperFor, practiceDate, score} from '../static/verb_forms/practice.js';
 
-const dateAt = offset => new Date(Date.UTC(2026, 11, 20 + offset)).toISOString().slice(0, 10);
+const start = dateSeed('2026-12-20');
 const bases = paper => paper.flatMap(q => q.blanks.map(b => b.base));
 
 test('photo bank has 130 unique verbs, complete prompts and a pair for each verb', () => {
@@ -23,13 +23,13 @@ test('photo bank has 130 unique verbs, complete prompts and a pair for each verb
 test('Shanghai midnight changes the paper, independent of device timezone', () => {
     assert.equal(practiceDate(new Date('2026-12-31T15:59:59.999Z')), '2026-12-31');
     assert.equal(practiceDate(new Date('2026-12-31T16:00:00.000Z')), '2027-01-01');
-    assert.deepEqual(dailyPaper(dateAt(0)), dailyPaper(dateAt(0)));
+    assert.deepEqual(paperFor(start), paperFor(start));
 });
 
-test('all rotations give 6 A + 4 C, ten days without repeats, full coverage in eleven', () => {
-    const recent = [], sentences = new Set();
+test('all rotations give 6 A + 4 C, ten rounds without repeats, full coverage in eleven', () => {
+    const recent = [], recentTexts = [], recentAnswers = [], sentences = new Set();
     for (let i = 0; i < 260; i++) {
-        const paper = dailyPaper(dateAt(i));
+        const paper = paperFor(start + i);
         assert.deepEqual(paper.map(q => q.blanks.length), [1,1,1,1,1,1,1,1,2,2]);
         assert.equal(paper.slice(0, 6).filter(q => q.blanks[0].form === '过去式').length, 3);
         for (const q of paper) {
@@ -39,17 +39,23 @@ test('all rotations give 6 A + 4 C, ten days without repeats, full coverage in e
         }
         const names = bases(paper);
         recent.push(names);
+        recentTexts.push(paper.map(q => q.text));
+        recentAnswers.push(paper.flatMap(q => q.blanks.flatMap(b => b.answers)));
         if (recent.length === 11) {
             assert.equal(new Set(recent.flat()).size, 130);
             recent.shift();
+            recentTexts.shift();
+            recentAnswers.shift();
         }
         assert.equal(new Set(recent.flat()).size, 12 * recent.length);
+        assert.equal(new Set(recentTexts.flat()).size, 10 * recent.length);
+        assert.equal(new Set(recentAnswers.flat()).size, recentAnswers.flat().length);
     }
     assert.equal(sentences.size, 130 * 3 + 65);
 });
 
 test('accept listed alternatives, enforce subject agreement and grade both blanks', () => {
-    const papers = Array.from({length: 130}, (_, i) => dailyPaper(dateAt(i)));
+    const papers = Array.from({length: 130}, (_, i) => paperFor(start + i));
     const blanks = papers.flat(2).flatMap(q => q.blanks);
     const find = (base, form) => blanks.find(b => b.base === base && b.form === form);
     const dive = find('dive', '过去式');

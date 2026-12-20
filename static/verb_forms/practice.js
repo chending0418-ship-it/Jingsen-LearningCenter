@@ -28,14 +28,18 @@ function double(sentence) {
     return {text, blanks};
 }
 
-export function dailyPaper(date) {
-    const day = Date.parse(date) / 86400000;
+// The original date seed keeps existing worksheets and saved answers intact.
+export function dateSeed(date) {
+    return Date.parse(date) / 86400000;
+}
+
+export function paperFor(sequence) {
     const a = [], c = [];
-    // Walk six pairs per day. 23 and 65 are coprime, so the next 65 pairs
+    // Walk six pairs per round. 23 and 65 are coprime, so the next 65 pairs
     // cover the entire bank once. 65 mod 6 = 5 moves each pair one slot on
     // its next visit, alternating between the two parts.
     for (let slot = 0; slot < 6; slot++) {
-        const position = day * 6 + slot;
+        const position = sequence * 6 + slot;
         const pair = double(pairs[position * 23 % pairs.length]);
         const [left, right] = pair.blanks.map(b => b.base);
         if (slot % 2 === 0) {
@@ -48,8 +52,8 @@ export function dailyPaper(date) {
             c.push(pair);
         }
     }
-    // Mix the forms without changing today's paper on reload.
-    let seed = day;
+    // Mix the forms without changing the current paper on reload.
+    let seed = sequence;
     for (let i = a.length - 1; i > 0; i--) {
         seed = (seed * 16807) % 2147483647;
         const j = seed % (i + 1);
