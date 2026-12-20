@@ -4,10 +4,11 @@ from datetime import date
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse, Response
 
 from models.schemas import GalleryItemUpdate
 from services.admin_session_service import require_admin_session
+from services.gallery_preview import gallery_preview
 from services.gallery_service import get_gallery_service
 
 
@@ -37,6 +38,19 @@ async def get_gallery_image(item_id: str):
     except ValueError as exc:
         _raise_gallery_error(exc)
     return FileResponse(path, headers={"Cache-Control": "public, max-age=86400"})
+
+
+@public_router.get("/items/{item_id}/preview")
+def get_gallery_preview(item_id: str):
+    # Check current membership before touching the cache, including after deletion.
+    try:
+        path = get_gallery_service().image_path(item_id)
+    except ValueError as exc:
+        _raise_gallery_error(exc)
+    data = gallery_preview(path)
+    if data is None:
+        return RedirectResponse("image", status_code=307)
+    return Response(data, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})
 
 
 @admin_router.get("")

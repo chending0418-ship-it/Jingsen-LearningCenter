@@ -316,10 +316,12 @@ async function sendTurn(retry) {
         answer.after(preview);
         const area = el("scroller");
         const nearBottom = () => area.scrollHeight - area.clientHeight - area.scrollTop < 90;
+        // Cache only complete formulas during this response. Never cache a transcript.
+        const math = new Map();
         const paint = () => {
             renderTimer = undefined;
             const nearEnd = nearBottom();
-            formatAnswer(answer,turn.answer);
+            formatAnswer(answer,turn.answer,math);
             if (nearEnd) bottom();
         };
         await readReply(response, text => {

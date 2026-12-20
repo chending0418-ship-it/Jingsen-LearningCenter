@@ -70,15 +70,19 @@ const answerMarkdown = (() => {
         return false;
     },{alt:["paragraph","reference","blockquote","list"]});
 
-    md.renderer.rules.learning_math = (tokens,index) => {
+    md.renderer.rules.learning_math = (tokens,index,options,env) => {
         const token = tokens[index];
         const pair = delimiters.find(item => item.open === token.markup);
         try {
+            const key = token.markup + ':' + token.content;
+            if (env.math?.has(key)) return env.math.get(key);
             const math = window.katex.renderToString(token.content,{
                 displayMode:pair.display, output:"mathml", trust:false, strict:"ignore",
                 throwOnError:true, maxSize:12, maxExpand:500,
             });
-            return pair.display ? '<span class="display-math">' + math + '</span>' : math;
+            const result = pair.display ? '<span class="display-math">' + math + '</span>' : math;
+            if (env.math && env.math.size < 256 && result.length <= 8192) env.math.set(key, result);
+            return result;
         } catch {
             return escape(pair.open + token.content + pair.close);
         }
@@ -96,10 +100,10 @@ const answerMarkdown = (() => {
     return md;
 })();
 
-function formatAnswer(container, source) {
+function formatAnswer(container, source, math) {
     if (answerMarkdown) {
         try {
-            container.innerHTML = answerMarkdown.render(source);
+            container.innerHTML = answerMarkdown.render(source,{math});
             container.classList.remove("plain-reply");
             return;
         } catch { /* Keep the original answer readable if a renderer fails. */ }

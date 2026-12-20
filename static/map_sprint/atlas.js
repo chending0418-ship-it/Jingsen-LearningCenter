@@ -27,6 +27,7 @@ export function createAtlas() {
     const select = byId('group-select');
     const list = byId('topic-list');
     const filters = document.querySelector('.filters');
+    let loading = false;
     let topics = [];
     let groups = new Map();
     let lastTopic;
@@ -41,6 +42,7 @@ export function createAtlas() {
         const readout = byId('readout');
         readout.replaceChildren();
         if (!topic) return;
+        if (loading) { readout.append(el('b', topic.number), topic.title); return; }
         if (topic.id === lastTopic) readout.append('上次练习　');
         readout.append(el('b', topic.number), topic.title + '　' + topic.done + ' / ' + topic.total + ' 题曾答对');
     }
@@ -56,10 +58,11 @@ export function createAtlas() {
     }
 
     function cell(topic) {
-        const button = control(undefined, 'cell ' + (topic.complete ? 'done' : 'pending'));
+        const button = control(undefined, 'cell');
+        if (!loading) button.classList.add(topic.complete ? 'done' : 'pending');
         button.classList.toggle('is-last', topic.id === lastTopic);
         button.dataset.locate = topic.id;
-        button.title = topic.title + ' · ' + statusText(topic);
+        button.title = loading ? topic.title : topic.title + ' · ' + statusText(topic);
         button.setAttribute('aria-label', topic.number + ' ' + button.title + '，定位到练习目录');
         button.append(el('span', topic.number, 'cell-face'), el('span', topic.title, 'cell-name'));
         button.addEventListener('pointerenter', () => readTopic(topic));
@@ -120,11 +123,12 @@ export function createAtlas() {
     }
 
     function topicRow(topic) {
-        const row = el('a', undefined, 'topic-row ' + (topic.complete ? 'done is-complete' : 'pending'));
+        const row = el('a', undefined, 'topic-row');
+        if (!loading) row.className += topic.complete ? ' done is-complete' : ' pending';
         row.classList.toggle('located', located === topic.id);
-        row.href = '#' + topic.id;
+        if (!loading) row.href = '#' + topic.id;
         row.dataset.topic = topic.id;
-        row.setAttribute('aria-label', '练习 ' + topic.title + '，' + statusText(topic) + '，曾答对 ' + topic.done + ' / ' + topic.total + ' 题');
+        row.setAttribute('aria-label', loading ? topic.title : '练习 ' + topic.title + '，' + statusText(topic) + '，曾答对 ' + topic.done + ' / ' + topic.total + ' 题');
         const state = el('span', undefined, 'state');
         state.append(icon(topic.complete ? 'check' : 'partial'), statusText(topic));
         row.append(el('span', topic.number, 'row-no'), el('span', topic.title, 'topic-name'),
@@ -186,8 +190,11 @@ export function createAtlas() {
     updateHint();
 
     return function update(data) {
+        loading = data.loading;
+        byId('atlas-screen').setAttribute('aria-busy', String(loading));
+        filters.inert = loading;
         topics = data.topics;
-        lastTopic = data.lastTopic;
+        lastTopic = loading ? null : data.lastTopic;
         groups = new Map();
         for (const topic of topics) {
             if (!groups.has(topic.group)) groups.set(topic.group, []);
@@ -203,7 +210,8 @@ export function createAtlas() {
         byId('question-count').textContent = topics.reduce((n, t) => n + t.total, 0);
         byId('correct-count').textContent = topics.reduce((n, t) => n + t.done, 0);
         byId('mistake-count').textContent = data.wrongCount + ' 道待复练';
-        byId('resume').href = '#' + data.resume.id;
+        if (loading) byId('resume').removeAttribute('href');
+        else byId('resume').href = '#' + data.resume.id;
         byId('resume-name').textContent = data.resume.title;
         byId('resume-label').textContent = data.resumeLabel;
         renderBands();

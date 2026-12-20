@@ -968,3 +968,18 @@ body.map-sprint {
 @media (prefers-reduced-motion: reduce) {
     #atlas-screen .mobile-summary > .ico { transition: none; }
 }
+
+/* Before the first sync, show titles without asserting an unverified score. */
+#atlas-screen[aria-busy="true"] :is(.metrics, .legend, .mini, .filters, .group-score,
+    .state, .row-count, .topic-row > .ico, #resume, [href="#mistakes"]) {
+    visibility: hidden;
+}
+#atlas-screen[aria-busy="true"] .topic-row {
+    background: transparent;
+    border-color: currentColor;
+    cursor: default;
+}
+#atlas-screen[aria-busy="true"] .cell .cell-face {
+    background: var(--atlas-paper, white);
+    color: var(--atlas-ink);
+}

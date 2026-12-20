@@ -8,3 +8,4 @@ pydantic-settings>=2.1.0
 python-dotenv>=1.0.0
 pypdf>=5.0.0
 sympy>=1.13,<2
+Pillow>=11.3,<13

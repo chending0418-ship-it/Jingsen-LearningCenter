@@ -67,3 +67,13 @@ test("falls back to the original multiline reply when the Markdown bundle is una
     context.formatAnswer(result,raw);
     assert.equal(result.textContent,raw);
 });
+
+test("stream reuses only complete expressions while preserving display mode and the final answer", () => {
+    const math = new Map();
+    const result = {classList:{remove() {}, add() {}}};
+    for (const source of ["$x$ then $y", "$x$ then $y$", "$x$ then $y$\n\n$$x$$"]) {
+        renderer.formatAnswer(result, source, math);
+        assert.equal(result.innerHTML, render(source));
+    }
+    assert.equal(math.size, 3);
+});

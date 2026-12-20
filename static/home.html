@@ -5,10 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Jingsen's personal space for learning, photography, and baseball.">
     <meta name="theme-color" content="#f2f0e8">
+    <link rel="preload" href="/api/site/homepage" as="fetch" crossorigin="anonymous">
     <title>Jingsen — Learn. See. Play.</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
     <style>
         :root {
             --paper: #f2f0e8;
@@ -112,6 +113,7 @@
             background-size: 7px 7px;
         }
         .hero-image-wrap { position: relative; height: 100%; overflow: hidden; background: #111; }
+        .hero-image:not([src]) { display: none; }
         .hero-image { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 1.2s cubic-bezier(.2,.8,.2,1); }
         .hero-art:hover .hero-image { transform: scale(1.025); }
         .hero-tag {
@@ -225,7 +227,7 @@
         <nav class="nav" aria-label="Main navigation">
             <a class="brand" href="/">JINGSEN<span class="brand-dot">.</span>cc</a>
             <div class="nav-links">
-                <a href="/learningcenter">Learning</a>
+                <a href="/learningcenter/portal">Learning</a>
                 <a href="/gallery">Gallery</a>
                 <a href="/baseball">Baseball</a>
             </div>
@@ -243,7 +245,8 @@ Always in motion.</h1>
                 </div>
                 <div class="hero-art">
                     <div class="hero-image-wrap">
-                        <img id="hero-image" class="hero-image" src="/api/site/homepage/hero?v=default" alt="Notebook, camera and baseball arranged in a modern studio still life">
+                        <img id="hero-image" class="hero-image" fetchpriority="high" alt="Notebook, camera and baseball arranged in a modern studio still life">
+                        <noscript><img class="hero-image" src="/api/site/homepage/hero?v=default" alt="Notebook, camera and baseball arranged in a modern studio still life"></noscript>
                         <span class="hero-tag" id="hero-note">LEARNING · MAKING · PLAYING</span>
                     </div>
                     <span class="hero-mark" aria-hidden="true">KEEP<br>MOVING<br>↗</span>
@@ -270,7 +273,7 @@ Always in motion.</h1>
                     <p>Choose a direction. Each space follows a different part of the journey.</p>
                 </div>
                 <div class="cards">
-                    <a class="world-card reveal" data-section="learning" href="/learningcenter">
+                    <a class="world-card reveal" data-section="learning" href="/learningcenter/portal">
                         <div class="card-top"><span class="micro card-eyebrow">01 / STUDY</span><span class="card-arrow">↗</span></div>
                         <span class="visual-book" aria-hidden="true"></span>
                         <h3 class="card-title">Learning<br>Center</h3>
@@ -305,7 +308,7 @@ Always in motion.</h1>
         const $ = (selector, root = document) => root.querySelector(selector);
 
         function applySettings(settings) {
-            if (!settings) return;
+            if (!settings) throw new Error('settings unavailable');
             $('#profile-label').textContent = settings.profile_label;
             $('#hero-title').textContent = settings.headline;
             $('#introduction').textContent = settings.introduction;
@@ -317,7 +320,8 @@ Always in motion.</h1>
             (settings.sections || []).forEach((section) => {
                 const card = document.querySelector(`[data-section="${section.key}"]`);
                 if (!card) return;
-                card.href = section.href;
+                card.href = section.href === '/learningcenter' || section.href === '/learningcenter/'
+                    ? '/learningcenter/portal' : section.href;
                 $('.card-eyebrow', card).textContent = section.eyebrow;
                 $('.card-title', card).textContent = section.title;
                 $('.card-description', card).textContent = section.description;
@@ -328,7 +332,7 @@ Always in motion.</h1>
         fetch('/api/site/homepage')
             .then((response) => response.ok ? response.json() : Promise.reject(new Error('settings unavailable')))
             .then(applySettings)
-            .catch(() => {});
+            .catch(() => { $('#hero-image').src = '/api/site/homepage/hero?v=default'; });
 
         const observer = new IntersectionObserver((entries) => {
             entries.forEach((entry) => {
