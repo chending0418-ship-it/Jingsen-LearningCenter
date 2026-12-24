@@ -303,6 +303,7 @@
         .task-table td { padding: 13px 14px; border-bottom: 1px solid #EEF0ED; font-size: 12px; vertical-align: middle; }
         .task-table tr:last-child td { border-bottom: 0; }
         .task-name { font-size: 13px; font-weight: 800; }
+        .task-curve-mobile { display: none; }
         .task-desc { max-width: 320px; margin-top: 4px; overflow: hidden; color: var(--muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
         .task-reward-line { max-width: 360px; margin-top: 5px; overflow: hidden; color: #8B5B16; font-size: 10px; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
         .subject-chip, .status-chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 8px; padding: 6px 8px; font-size: 10px; font-weight: 800; }
@@ -580,6 +581,7 @@
             .app-shell { width: min(100% - 20px, 1420px); padding-top: 12px; }
             .topbar { align-items: flex-start; }
             .demo-badge { display: none !important; }
+            .task-curve-mobile { display: block; margin-top: 4px; font-size: 11px; font-weight: 700; white-space: nowrap; }
             .primary-button .button-label { display: none; }
             .primary-button { width: 44px; padding: 0; }
             h1 { font-size: 22px; }
@@ -1097,7 +1099,7 @@
                 <div class="field"><label>发放规则</label><div class="control" style="display:flex;align-items:center;color:var(--muted);font-size:11px">任务完成后，由家长确认发放</div></div>
                 <div class="field"><label for="task-repeat">重复方式</label><select id="task-repeat" class="control" onchange="toggleRepeatFields()"><option value="once">不重复</option><option value="daily">每天</option><option value="weekly">每周指定星期</option><option value="monthly">每月</option><option value="memory_curve">记忆曲线</option></select></div>
                 <div id="task-end-date-field" class="field"><label for="task-end-date">结束日期（可选）</label><input id="task-end-date" class="control" type="date"></div>
-                <p id="memory-curve-hint" class="section-copy full" hidden>计划日期为第 1 天，在第 1、2、4、7、15、30 天安排任务。</p>
+                <p id="memory-curve-hint" class="section-copy full" hidden>计划日期为第 1 天，在第 1、2、4、7、15、22、30、45 天安排任务。</p>
                 <div id="weekday-field" class="field full" hidden>
                     <label>重复星期</label>
                     <div class="weekday-options" role="group" aria-label="选择重复星期">
@@ -1371,6 +1373,9 @@
         function subjectById(id, data = state) { return data.subjects.find(subject => subject.id === id) || { name:'其他', color:'#6B7280' }; }
         function subjectColor(subject) { return subject.display_color || subject.color; }
         function activeTask(task) { return task.lifecycle_status !== 'voided' && task.lifecycle_status !== 'cancelled'; }
+        function curveDayLabel(task) {
+            return Number.isInteger(task.memory_curve_day) ? `记忆曲线 · 第 ${task.memory_curve_day} 天` : '';
+        }
         function taskStatus(task, data = state) {
             if (task.completed_local_date) return 'done';
             if (task.planned_date < data.today) return 'overdue';
@@ -1482,7 +1487,7 @@
             document.getElementById('overview-task-list').innerHTML = list.length ? list.map(task => {
                 const subject = subjectById(task.subject_id, data);
                 const status = taskStatus(task, data);
-                return `<div class="mini-task" style="--subject:${escapeHtml(subjectColor(subject))}"><span class="mini-task-dot"></span><div><div class="mini-task-title">${escapeHtml(task.title)}</div><div class="mini-task-meta">${escapeHtml(subject.name)} · ${task.planned_date === data.today ? '今天' : task.planned_date}</div></div><span class="mini-status ${status === 'done' ? 'done' : ''}">${status === 'overdue' ? '逾期' : status === 'done' ? '完成' : '待办'}</span></div>`;
+                return `<div class="mini-task" style="--subject:${escapeHtml(subjectColor(subject))}"><span class="mini-task-dot"></span><div><div class="mini-task-title">${escapeHtml(task.title)}</div><div class="mini-task-meta">${[escapeHtml(subject.name), curveDayLabel(task), task.planned_date === data.today ? '今天' : task.planned_date].filter(Boolean).join(' · ')}</div></div><span class="mini-status ${status === 'done' ? 'done' : ''}">${status === 'overdue' ? '逾期' : status === 'done' ? '完成' : '待办'}</span></div>`;
             }).join('') : '<div class="empty">今天没有待处理任务</div>';
 
             const weekStart = startOfWeek(data.today);
@@ -1531,12 +1536,13 @@
             const status = taskStatus(task);
             const saving = savingCompletions.has(task.id);
             const statusLabel = saving ? '正在保存…' : status === 'done' ? '已完成' : status === 'overdue' ? '已逾期' : '待完成';
-            const repeatLabel = { once:'单次', daily:'每天', weekly:'每周', monthly:'每月', memory_curve:'记忆曲线' }[task.repeat] || '单次';
+            const curve = curveDayLabel(task);
+            const repeatLabel = { once:'单次', daily:'每天', weekly:'每周', monthly:'每月', memory_curve:curve || '记忆曲线' }[task.repeat] || '单次';
             const rewardLine = hasTaskReward(task) ? `<div class="task-reward-line">🎁 +${Number(task.reward_points)} 分 · ${escapeHtml(task.reward_goal)} · ${task.reward_granted_at ? '已发放' : '待确认'}</div>` : '';
             const rewardAction = hasTaskReward(task)
                 ? `<button class="icon-button ${task.reward_granted_at ? 'reward-granted' : 'reward-ready'}" type="button" title="${task.reward_granted_at ? '奖励已发放' : status === 'done' ? '确认发放奖励' : '完成任务后才能发放'}" ${saving || task.reward_granted_at || status !== 'done' ? 'disabled' : ''} onclick="confirmTaskReward('${task.id}')">★</button>`
                 : '';
-            return `<tr id="row-${escapeHtml(task.id)}"><td><div class="task-name">${escapeHtml(task.title)}</div><div class="task-desc">${escapeHtml(task.description)}</div>${rewardLine}</td><td><span class="subject-chip" style="--subject:${escapeHtml(subjectColor(subject))}">${escapeHtml(subject.name)}</span></td><td>${escapeHtml(task.planned_date)}</td><td>${repeatLabel}</td><td><span class="status-chip ${status}">${statusLabel}</span></td><td><div class="table-actions"><button class="icon-button" type="button" ${saving ? 'disabled' : ''} title="编辑" onclick="editTask('${task.id}')">✎</button><button class="icon-button" type="button" ${saving ? 'disabled' : ''} title="${status === 'done' ? '取消完成' : '标为完成'}" onclick="toggleTaskCompletion('${task.id}')">${status === 'done' ? '↶' : '✓'}</button>${rewardAction}<button class="icon-button" type="button" ${saving ? 'disabled' : ''} title="作废" onclick="voidTask('${task.id}')">×</button></div></td></tr>`;
+            return `<tr id="row-${escapeHtml(task.id)}"><td><div class="task-name">${escapeHtml(task.title)}</div>${curve ? `<div class="task-curve-mobile">${curve}</div>` : ''}<div class="task-desc">${escapeHtml(task.description)}</div>${rewardLine}</td><td><span class="subject-chip" style="--subject:${escapeHtml(subjectColor(subject))}">${escapeHtml(subject.name)}</span></td><td>${escapeHtml(task.planned_date)}</td><td>${repeatLabel}</td><td><span class="status-chip ${status}">${statusLabel}</span></td><td><div class="table-actions"><button class="icon-button" type="button" ${saving ? 'disabled' : ''} title="编辑" onclick="editTask('${task.id}')">✎</button><button class="icon-button" type="button" ${saving ? 'disabled' : ''} title="${status === 'done' ? '取消完成' : '标为完成'}" onclick="toggleTaskCompletion('${task.id}')">${status === 'done' ? '↶' : '✓'}</button>${rewardAction}<button class="icon-button" type="button" ${saving ? 'disabled' : ''} title="作废" onclick="voidTask('${task.id}')">×</button></div></td></tr>`;
         }
 
         function setTaskDateFilter(date) {
@@ -1559,7 +1565,7 @@
             const rewardButton = hasTaskReward(task)
                 ? `<button class="reward-confirm-button" type="button" ${task.reward_granted_at || status !== 'done' ? 'disabled' : ''} onclick="confirmTaskReward('${task.id}')">${task.reward_granted_at ? `已发 +${Number(task.reward_awarded_points || task.reward_points)} 分` : '确认 Reward'}</button>`
                 : '';
-            return `<div class="admin-task-card" style="--subject:${escapeHtml(subjectColor(subject))}"><span class="admin-task-color"></span><div><div class="admin-task-title">${escapeHtml(task.title)}</div><div class="admin-task-sub">${escapeHtml(subject.name)} · ${escapeHtml(task.description || '无说明')}</div>${reward}</div><div class="admin-task-actions"><span class="status-chip ${status}">${status === 'done' ? '已完成' : status === 'overdue' ? '已逾期' : '待完成'}</span>${rewardButton}</div></div>`;
+            return `<div class="admin-task-card" style="--subject:${escapeHtml(subjectColor(subject))}"><span class="admin-task-color"></span><div><div class="admin-task-title">${escapeHtml(task.title)}</div><div class="admin-task-sub">${[escapeHtml(subject.name), curveDayLabel(task), escapeHtml(task.description || '无说明')].filter(Boolean).join(' · ')}</div>${reward}</div><div class="admin-task-actions"><span class="status-chip ${status}">${status === 'done' ? '已完成' : status === 'overdue' ? '已逾期' : '待完成'}</span>${rewardButton}</div></div>`;
         }
 
         function renderDayView() {

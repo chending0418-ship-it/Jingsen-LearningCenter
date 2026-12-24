@@ -118,7 +118,9 @@ def _dashboard_preview(snapshot: dict) -> dict:
         "today": snapshot["server_date"],
         "subjects": snapshot["subjects"],
         "tasks": [
-            {key: task[key] for key in ("title", "subject_id", "planned_date", "completed_local_date") if key in task}
+            {key: task[key] for key in (
+                "title", "subject_id", "planned_date", "completed_local_date", "memory_curve_day",
+            ) if key in task}
             for task in snapshot["tasks"]
             if start <= task["planned_date"] <= end
             or (task["planned_date"] < start and

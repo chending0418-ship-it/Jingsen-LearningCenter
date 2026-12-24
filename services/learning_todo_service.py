@@ -62,7 +62,8 @@ def subject_display_color(subject: Dict[str, Any]) -> str:
 ACTIVE_LIFECYCLE = "active"
 INACTIVE_LIFECYCLES = {"cancelled", "voided"}
 REPEAT_KINDS = frozenset(get_args(TaskRepeatKind))
-MEMORY_CURVE_OFFSETS = (0, 1, 3, 6, 14, 29)
+LEGACY_CURVE_OFFSETS = (0, 1, 3, 6, 14, 29)
+MEMORY_CURVE_OFFSETS = tuple(sorted((*LEGACY_CURVE_OFFSETS, 21, 44)))
 POINT_TRANSACTION_TYPES = {"spend", "correction"}
 STREAK_CORRECTION_ACTIONS = {"none", "preserve", "clear"}
 
@@ -425,6 +426,15 @@ class LearningTodoService:
             )
         return self._enrich_task(task, subject, template)
 
+    def _add_curve_day(self, result: dict, task: dict, template: dict) -> None:
+        if template["repeat"] != "memory_curve":
+            return
+        # Moving a single review changes its due date, not its place in the curve.
+        occurrence = task.get("occurrence_key") or task["planned_date"]
+        offset = (self._parse_date(occurrence) - self._parse_date(template["start_date"])).days
+        if offset in MEMORY_CURVE_OFFSETS:
+            result["memory_curve_day"] = offset + 1
+
     def _enrich_task(
         self, task: Dict[str, Any], subject: Dict[str, Any], template: Optional[Dict[str, Any]]
     ) -> Dict[str, Any]:
@@ -447,6 +457,7 @@ class LearningTodoService:
             result["repeat_weekdays"] = list(template.get("repeat_weekdays", result.get("repeat_weekdays", [])))
             result["repeat_month_day"] = template.get("repeat_month_day")
             result["end_date"] = template.get("end_date")
+            self._add_curve_day(result, task, template)
         result["status"] = self._task_status(task)
         if result["status"] == "overdue":
             result["overdue_days"] = max(
@@ -572,6 +583,41 @@ class LearningTodoService:
         digest = hashlib.sha256(f"{template_id}:{occurrence_date}".encode("utf-8")).hexdigest()[:24]
         return f"task_{digest}"
 
+    def _curve_dates_to_generate(self, template: dict, existing: dict, today: date) -> Iterator[date]:
+        dates = list(self._recurrence_dates(template, date.max))
+        if not dates:
+            return
+        start = dates[0]
+        # Older curves were generated in full. A new curve (including a converted
+        # one-off task) has no follow-up reviews yet and gets the entire schedule.
+        reviews = []
+        for occurrence in dates[1:]:
+            key = (template["id"], occurrence.isoformat())
+            if (occurrence - start).days in LEGACY_CURVE_OFFSETS and key in existing:
+                reviews.append(existing[key])
+        ongoing = (today - start).days <= LEGACY_CURVE_OFFSETS[-1] and any(
+            self._is_active(row) and not row.get("completed_at") for row in reviews
+        )
+        for occurrence in dates:
+            # Never add retroactive overdue work or change a finished curve's points.
+            if not reviews or (occurrence - start).days in LEGACY_CURVE_OFFSETS or (ongoing and occurrence >= today):
+                yield occurrence
+
+    def _reactivate_rule_voided(self, task: dict, now: str) -> bool:
+        # A previous daily/weekly rule can already own this date. Only undo
+        # an automatic rule change, never a parent's explicit cancellation.
+        if "history" not in task:
+            full, _ = self._find_task_unlocked(task["id"])
+            task["history"] = full["history"]
+        last_void = next((event for event in reversed(task["history"]) if event["type"] == "voided"), {})
+        if last_void.get("reason") != "repeat-rule-changed":
+            return False
+        task["lifecycle_status"] = ACTIVE_LIFECYCLE
+        task.pop("voided_at", None)
+        task.pop("voided_local_date", None)
+        self._event(task, "reactivated", now, reason="repeat-rule-changed")
+        return True
+
     def _ensure_templates_through_unlocked(
         self, through: date, templates: List[Dict[str, Any]], tasks: Optional[list[dict]] = None,
     ) -> int:
@@ -585,13 +631,26 @@ class LearningTodoService:
             if task.get("template_id") and task.get("occurrence_key")
         }
         created: List[Dict[str, Any]] = []
+        reactivated = []
+        today = self._parse_date(self.today())
         for template in templates:
-            # A memory curve has at most six instances, even when scheduled far in advance.
-            template_through = date.max if template["repeat"] == "memory_curve" else through
-            for occurrence in self._recurrence_dates(template, template_through):
+            dates = (
+                self._curve_dates_to_generate(template, existing, today)
+                if template["repeat"] == "memory_curve" else self._recurrence_dates(template, through)
+            )
+            for occurrence in dates:
                 occurrence_date = occurrence.isoformat()
                 key = (template["id"], occurrence_date)
                 if key in existing:
+                    row = existing[key]
+                    if (
+                        template["repeat"] == "memory_curve" and row.get("lifecycle_status") == "voided"
+                        and (occurrence - self._parse_date(template["start_date"])).days not in LEGACY_CURVE_OFFSETS
+                        and self._reactivate_rule_voided(row, self._now())
+                    ):
+                        row["version"] = int(row.get("version", 1)) + 1
+                        row["updated_at"] = self._now()
+                        reactivated.append(row)
                     continue
                 task = self._new_task(
                     title=template["title"],
@@ -609,8 +668,8 @@ class LearningTodoService:
                 )
                 created.append(task)
                 existing[key] = task
-        if created:
-            self._write_tasks_grouped_unlocked(created)
+        if created or reactivated:
+            self._write_tasks_grouped_unlocked([*created, *reactivated])
             if tasks is not None:
                 tasks.extend(created)
         return len(created)
@@ -1268,12 +1327,7 @@ class LearningTodoService:
                         on_rule and instance["lifecycle_status"] == "voided"
                         and original_repeat != repeat and "memory_curve" in (original_repeat, repeat)
                     ):
-                        last_void = next((event for event in reversed(instance["history"]) if event["type"] == "voided"), {})
-                        if last_void.get("reason") == "repeat-rule-changed":
-                            instance["lifecycle_status"] = ACTIVE_LIFECYCLE
-                            instance.pop("voided_at", None)
-                            instance.pop("voided_local_date", None)
-                            self._event(instance, "reactivated", now, reason="repeat-rule-changed")
+                        self._reactivate_rule_voided(instance, now)
                 affected.append(instance)
             self._write_tasks_grouped_unlocked(affected)
             self._materialize_default_horizon_unlocked(target_template.get("end_date"))
@@ -1646,6 +1700,7 @@ class LearningTodoService:
                 if template:
                     for key in ("repeat", "repeat_weekdays", "end_date"):
                         item[key] = template.get(key, row.get(key))
+                    self._add_curve_day(item, row, template)
                 items.append(item)
             periods = {"week": (today - timedelta(days=today.weekday())).isoformat(), "month": today.isoformat()[:7]}
             reports = self._reports_unlocked()["reports"]

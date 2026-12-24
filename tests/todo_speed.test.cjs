@@ -98,6 +98,42 @@ test('保存失败后重新读取服务器状态并允许重试', async t => {
     assert.equal(writes, 2);
 });
 
+test('孩子端在待办、逾期和已完成中显示原复习天数，普通任务不显示', async t => {
+    const review = {...tasks[0], repeat:'memory_curve', memory_curve_day:22};
+    const page = await open(t, false, route => route.fulfill({json:{
+        ...snapshot(),
+        today_pending_tasks:[review, tasks[1]],
+        overdue_tasks:[{...review,id:'late',planned_date:'2026-12-13',memory_curve_day:7}],
+        today_completed_tasks:[{...review,id:'done',completed_local_date:today,memory_curve_day:45}],
+    }}));
+    assert.equal(await page.textContent('#pending-list .curve-day'), '记忆曲线 · 第 22 天');
+    assert.equal(await page.locator('[data-task-id="b"] .curve-day').count(), 0);
+    assert.equal(await page.textContent('#overdue-list .curve-day'), '记忆曲线 · 第 7 天');
+    assert.equal(await page.textContent('#overdue-list .overdue-badge'), '逾期 1 天');
+    assert.equal(await page.textContent('#completed-list .curve-day'), '记忆曲线 · 第 45 天');
+});
+
+test('家长端概览、任务管理及日视图显示同一复习天数', async t => {
+    const page = await open(t, true, route => route.fulfill({json:{
+        server_date:today, subjects:[], comments:{}, points:{}, backups:[],
+        tasks:[{...tasks[0], repeat:'memory_curve', memory_curve_day:45}, tasks[1]],
+    }}));
+    await page.waitForSelector('#overview-task-list .mini-task');
+    assert.match(await page.innerText('#overview-task-list'), /记忆曲线 · 第 45 天/);
+    await page.evaluate(() => switchView('tasks'));
+    const mobileDay = page.locator('#row-a .task-curve-mobile');
+    assert.equal(await mobileDay.innerText(), '记忆曲线 · 第 45 天');
+    const {x, width} = await mobileDay.boundingBox();
+    assert.ok(x >= 0 && x + width <= page.viewportSize().width);
+    await page.setViewportSize({width:1440,height:900});
+    assert.equal(await mobileDay.isVisible(), false);
+    assert.equal(await page.textContent('#row-a td:nth-child(4)'), '记忆曲线 · 第 45 天');
+    assert.equal(await page.textContent('#row-b td:nth-child(4)'), '单次');
+    await page.evaluate(() => switchView('day'));
+    assert.match(await page.innerText('#day-task-list'), /记忆曲线 · 第 45 天/);
+    assert.match(await page.textContent('#memory-curve-hint'), /1、2、4、7、15、22、30、45 天/);
+});
+
 test('家长端首屏一次请求，切换任务、日历和统计时复用数据', async t => {
     const calls = [];
     const page = await open(t, true, (route, api) => {

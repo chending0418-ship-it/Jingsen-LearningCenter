@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -206,7 +206,7 @@ def test_memory_curve_edits_preserve_completion_and_remaining_dates(service):
     service.complete_task(original["id"])
     converted = service.update_task(original["id"], {"repeat": "memory_curve"})
     tasks = service.list_tasks()
-    assert len(tasks) == 6
+    assert [task["memory_curve_day"] for task in tasks] == [1, 2, 4, 7, 15, 22, 30, 45]
     assert tasks[0]["id"] == converted["id"] == original["id"]
     assert tasks[0]["completed_local_date"] == "2026-07-28"
     assert all(task["template_id"] == converted["template_id"] for task in tasks)
@@ -215,7 +215,7 @@ def test_memory_curve_edits_preserve_completion_and_remaining_dates(service):
     service.update_task(tasks[2]["id"], {"title": "听写复习", "planned_date": tasks[2]["planned_date"]}, scope="future")
     updated = service.list_tasks()
     assert [task["id"] for task in updated] == [task["id"] for task in tasks]
-    assert [task["title"] for task in updated] == ["单词复习"] * 2 + ["听写复习"] * 4
+    assert [task["title"] for task in updated] == ["单词复习"] * 2 + ["听写复习"] * 6
     assert updated[2]["completed_local_date"] == "2026-07-28"
 
     service.void_task(updated[4]["id"], scope="future")
@@ -233,13 +233,101 @@ def test_changing_a_memory_curve_rule_preserves_manually_voided_tasks(service):
 
     service.update_task(first["id"], {"repeat": "memory_curve"}, scope="series")
     assert [task["planned_date"] for task in service.list_tasks()] == [
-        "2026-07-28", "2026-07-29", "2026-07-31", "2026-08-03", "2026-08-11", "2026-08-26",
+        "2026-07-28", "2026-07-29", "2026-07-31", "2026-08-03",
+        "2026-08-11", "2026-08-18", "2026-08-26", "2026-09-10",
     ]
 
     service.update_task(first["id"], {"repeat": "daily", "end_date": "2026-08-02"}, scope="series")
     assert [task["id"] for task in service.list_tasks()] == [
         task["id"] for index, task in enumerate(original) if index != 2
     ]
+
+
+@pytest.mark.parametrize("day, additions", [
+    (1, [22, 45]), (22, [22, 45]), (23, [45]), (30, [45]), (31, []), (46, []),
+])
+def test_existing_curve_adds_only_remaining_reviews_once(service, monkeypatch, day, additions):
+    start = date(2026, 12, 10)
+    service.today_provider = lambda: start
+    with monkeypatch.context() as old:
+        old.setattr("services.learning_todo_service.MEMORY_CURVE_OFFSETS", (0, 1, 3, 6, 14, 29))
+        first = service.create_task({
+            "title": "复习", "subject_id": "sub_english", "planned_date": start.isoformat(),
+            "repeat": "memory_curve", "reward_goal": "独立完成", "reward_points": 3,
+        })
+        service.complete_task(first["id"])
+        service.grant_task_reward(first["id"])
+        service.today_provider = lambda: start + timedelta(days=day - 1)
+        original = {task["id"]: task for task in service.list_tasks()}
+        assert len(original) == 6
+        before = service.today_payload()
+
+    today = service.today_payload()
+    if day == 22:
+        assert [row["memory_curve_day"] for row in today["today_pending_tasks"]] == [22]
+    assert today["overdue_tasks"] == before["overdue_tasks"]
+    assert today["reward"]["total_points"] == before["reward"]["total_points"]
+    updated = service.list_tasks()
+    assert {row["id"]: row for row in updated if row["id"] in original} == original
+    extra = [row for row in updated if row["id"] not in original]
+    assert [row["memory_curve_day"] for row in extra] == additions
+    assert all(row["reward_points"] == 3 and not row["completed_at"] for row in extra)
+    reloaded = LearningTodoService(data_dir=str(service.data_dir), today_provider=service.today_provider)
+    assert reloaded.list_tasks() == updated
+
+
+def test_old_closed_and_shortened_curves_stay_closed(service, monkeypatch):
+    with monkeypatch.context() as old:
+        old.setattr("services.learning_todo_service.MEMORY_CURVE_OFFSETS", (0, 1, 3, 6, 14, 29))
+        for title in ("完成", "作废", "截短"):
+            first = service.create_task({
+                "title": title, "subject_id": "sub_english", "planned_date": service.today(),
+                "repeat": "memory_curve",
+            })
+            rows = [task for task in service.list_tasks() if task["template_id"] == first["template_id"]]
+            if title == "完成":
+                for row in rows:
+                    service.complete_task(row["id"])
+            elif title == "作废":
+                service.void_task(first["id"], scope="series")
+            else:
+                service.void_task(rows[4]["id"], scope="future")
+        before = service.list_tasks(include_inactive=True)
+    assert service.list_tasks(include_inactive=True) == before
+
+
+def test_curve_day_survives_rescheduling_and_voided_reviews_are_not_regenerated(service):
+    service.create_task({
+        "title": "复习", "subject_id": "sub_english", "planned_date": service.today(),
+        "repeat": "memory_curve",
+    })
+    tasks = service.list_tasks()
+    service.void_task(tasks[5]["id"])
+    last = service.update_task(tasks[-1]["id"], {"planned_date": "2026-09-12"})
+    assert last["memory_curve_day"] == 45
+    service.today_provider = lambda: date(2026, 9, 13)
+    assert [row["memory_curve_day"] for row in service.admin_dashboard()["tasks"]] == [1, 2, 4, 7, 15, 30, 45]
+    review = service.today_payload()["overdue_tasks"][-1]
+    assert review["memory_curve_day"] == 45 and review["overdue_days"] == 1
+    assert "memory_curve_day" not in service.copy_day("2026-09-12", "2026-09-13")[0]
+
+
+def test_old_curve_converted_from_daily_reuses_only_automatically_voided_dates(service, monkeypatch):
+    with monkeypatch.context() as old:
+        old.setattr("services.learning_todo_service.MEMORY_CURVE_OFFSETS", (0, 1, 3, 6, 14, 29))
+        first = service.create_task({
+            "title": "复习", "subject_id": "sub_english", "planned_date": service.today(),
+            "repeat": "daily", "end_date": "2026-09-10",
+        })
+        daily = service.list_tasks()
+        service.void_task(daily[44]["id"])
+        service.update_task(first["id"], {"repeat": "memory_curve"}, scope="series")
+        assert len(service.list_tasks()) == 6
+
+    assert [row["memory_curve_day"] for row in service.admin_dashboard()["tasks"]] == [1, 2, 4, 7, 15, 22, 30]
+    assert service.list_tasks()[5]["id"] == daily[21]["id"]
+    assert service.get_task(daily[21]["id"])["history"][-1]["type"] == "reactivated"
+    assert service.get_task(daily[44]["id"])["lifecycle_status"] == "voided"
 
 
 def test_copy_day_creates_fresh_uncompleted_instances(service):
