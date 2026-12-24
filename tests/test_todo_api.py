@@ -1,3 +1,4 @@
+import json
 from datetime import date
 
 from fastapi.testclient import TestClient
@@ -8,7 +9,7 @@ from main import app
 from services.learning_todo_service import LearningTodoService
 
 
-def test_memory_curve_task_uses_six_calendar_days_and_stops(tmp_path, monkeypatch):
+def test_memory_curve_task_uses_eight_calendar_days_and_stops(tmp_path, monkeypatch):
     service = LearningTodoService(
         data_dir=str(tmp_path / "data" / "learning-todo"),
         today_provider=lambda: date(2028, 2, 28),
@@ -33,9 +34,11 @@ def test_memory_curve_task_uses_six_calendar_days_and_stops(tmp_path, monkeypatc
         tasks = response.json()["tasks"]
         assert [task["planned_date"] for task in tasks] == [
             "2028-02-28", "2028-02-29", "2028-03-02",
-            "2028-03-05", "2028-03-13", "2028-03-28",
+            "2028-03-05", "2028-03-13", "2028-03-20", "2028-03-28", "2028-04-12",
         ]
-        assert len({task["id"] for task in tasks}) == 6
+        days = [1, 2, 4, 7, 15, 22, 30, 45]
+        assert [task["memory_curve_day"] for task in tasks] == days
+        assert len({task["id"] for task in tasks}) == len(days)
         assert all(task["template_id"] == created.json()["template_id"] for task in tasks)
 
         today = client.get("/api/todo/today").json()["today_pending_tasks"]
@@ -44,6 +47,19 @@ def test_memory_curve_task_uses_six_calendar_days_and_stops(tmp_path, monkeypatc
         reloaded = client.get("/api/admin/todo/tasks").json()["tasks"]
         assert [task["id"] for task in reloaded] == [task["id"] for task in tasks]
         assert [task["id"] for task in reloaded if task["completed_at"]] == [tasks[0]["id"]]
+
+        service.today_provider = lambda: date(2028, 3, 20)
+        today = client.get("/api/todo/today").json()
+        assert [task["memory_curve_day"] for task in today["overdue_tasks"]] == [2, 4, 7, 15]
+        review = today["today_pending_tasks"][0]
+        assert review["memory_curve_day"] == 22
+        assert "template_id" not in review and "occurrence_key" not in review
+        done = client.post(f"/api/todo/tasks/{review['id']}/complete?return_today=true").json()
+        assert done["today_completed_tasks"][0]["memory_curve_day"] == 22
+        stream = client.get("/api/admin/todo/dashboard", headers={"Accept": "application/x-ndjson"})
+        preview, full = map(json.loads, stream.content.splitlines())
+        assert [task["memory_curve_day"] for task in full["tasks"]] == days
+        assert [task["memory_curve_day"] for task in preview["tasks"]] == [2, 4, 7, 15, 22]
 
         schedule = {key: value for key, value in payload.items() if key not in {"subject_id", "planned_date"}}
         schedule["event_date"] = payload["planned_date"]
@@ -88,6 +104,7 @@ def test_admin_session_protects_todo_admin_api_and_public_child_api_stays_open(t
         assert public_today.json()["reward"]["next_points"] == 1
         assert "parent_note" not in public_today.json()["today_pending_tasks"][0]
         assert "history" not in public_today.json()["today_pending_tasks"][0]
+        assert "memory_curve_day" not in public_today.json()["today_pending_tasks"][0]
         assert public_today.json()["today_pending_tasks"][0]["reward_goal"] == "独立检查答案并订正"
         assert public_today.json()["today_pending_tasks"][0]["reward_points"] == 5
 
@@ -330,7 +347,6 @@ def test_dashboard_and_inline_completion_keep_public_and_private_data_separate(t
 
 
 def test_dashboard_stream_is_one_authenticated_snapshot_with_carryover(tmp_path, monkeypatch):
-    import json
     from unittest.mock import Mock
     from api import todo
 
