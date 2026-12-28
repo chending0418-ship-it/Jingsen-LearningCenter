@@ -131,7 +131,9 @@ CREATE TABLE IF NOT EXISTS word_matching_banks (
     name TEXT NOT NULL,
     name_key TEXT NOT NULL UNIQUE,
     pairs_json TEXT NOT NULL,
-    show_word_bank INTEGER NOT NULL DEFAULT 0 CHECK(show_word_bank IN (0, 1))
+    show_word_bank INTEGER NOT NULL DEFAULT 0 CHECK(show_word_bank IN (0, 1)),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0, 1)),
+    archived INTEGER NOT NULL DEFAULT 0 CHECK(archived IN (0, 1) AND (archived = 0 OR enabled = 0))
 );
 CREATE TABLE IF NOT EXISTS word_matching_attempts (
     id TEXT PRIMARY KEY,
@@ -495,6 +497,7 @@ class SQLiteDatabase:
                             connection.execute("""ALTER TABLE chat_threads ADD COLUMN web_mode TEXT NOT NULL
                                                   DEFAULT 'auto' CHECK(web_mode IN ('auto','off'))""")
                             connection.execute("INSERT INTO schema_migrations(version, applied_at) VALUES(12, ?)", (_now(),))
+                        self._migrate_word_matching_status(connection)
                     break
                 except sqlite3.OperationalError as exc:
                     if "locked" not in str(exc).lower() or attempt == 5:
@@ -533,6 +536,23 @@ class SQLiteDatabase:
                    show_word_bank INTEGER NOT NULL DEFAULT 0 CHECK(show_word_bank IN (0, 1))"""
             )
         connection.execute("INSERT INTO schema_migrations(version, applied_at) VALUES(10, ?)", (_now(),))
+
+    @staticmethod
+    def _migrate_word_matching_status(connection: sqlite3.Connection) -> None:
+        if connection.execute("SELECT 1 FROM schema_migrations WHERE version=13").fetchone():
+            return
+        columns = {row["name"] for row in connection.execute("PRAGMA table_info(word_matching_banks)")}
+        if "enabled" not in columns:
+            connection.execute(
+                """ALTER TABLE word_matching_banks ADD COLUMN
+                   enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0, 1))"""
+            )
+        if "archived" not in columns:
+            connection.execute(
+                """ALTER TABLE word_matching_banks ADD COLUMN archived INTEGER NOT NULL DEFAULT 0
+                   CHECK(archived IN (0, 1) AND (archived = 0 OR enabled = 0))"""
+            )
+        connection.execute("INSERT INTO schema_migrations(version, applied_at) VALUES(13, ?)", (_now(),))
 
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:

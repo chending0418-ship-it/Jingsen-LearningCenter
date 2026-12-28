@@ -66,7 +66,10 @@ def test_admin_to_practice_to_daily_report(client):
     assert client.post(ADMIN, json=payload | {"name": "科学 packet3"}).status_code == 400
     assert client.delete("/api/admin/session").status_code == 200
     assert client.get(f"{ADMIN}/{bank_id}").status_code == 401
-    assert client.get(f"{PUBLIC}/banks").json()["banks"] == [bank]
+    assert bank["enabled"] is True and bank["archived"] is False
+    assert client.get(f"{PUBLIC}/banks").json()["banks"] == [
+        {"id": bank_id, "name": "科学 Packet3", "pair_count": 3}
+    ]
 
     response = client.post(f"{PUBLIC}/attempts", json={"bank_id": bank_id})
     assert response.status_code == 201
@@ -155,6 +158,7 @@ def test_existing_word_bank_defaults_to_hidden(tmp_path):
     service = WordMatchingService(SQLiteDatabase(path))
     bank = service.get_bank("legacy")
     assert bank["show_word_bank"] is False
+    assert bank["enabled"] is True and bank["archived"] is False
     assert bank["pairs_text"] == "water,水\nice,冰"
     assert "word_bank" not in service.start_attempt("legacy")
     with SQLiteDatabase(path).read() as connection:
@@ -168,11 +172,14 @@ def test_matching_and_daily_word_banks_are_separate(client):
     assert client.post(old_url, json=old_bank).status_code == 200
     assert client.get(f"{PUBLIC}/banks").json()["banks"] == []
     matching_bank = {"name": "Shared name", "pairs_text": "alpha,one\nbeta,two"}
-    assert client.post(ADMIN, json=matching_bank).status_code == 201
+    matching = client.post(ADMIN, json=matching_bank)
+    assert matching.status_code == 201
     assert client.post(ADMIN, json=matching_bank | {"name": "Matching only"}).status_code == 201
 
     assert client.get("/api/english/libraries").json() == ["Shared name"]
     assert {bank["name"] for bank in client.get(f"{PUBLIC}/banks").json()["banks"]} == {"Shared name", "Matching only"}
+    assert client.patch(f"{ADMIN}/{matching.json()['id']}/archive", json={"archived": True}).status_code == 200
+    assert client.get("/api/english/libraries").json() == ["Shared name"]
     libraries = client.get(old_url).json()["libraries"]
     assert [library["name"] for library in libraries] == ["Shared name"]
     assert client.get(f"{old_url}/{libraries[0]['id']}").json()["items"] == old_bank["items"]
@@ -243,3 +250,112 @@ def test_open_multiple_choice_attempt_can_still_be_submitted(tmp_path):
     report = service.grade_attempt("legacy", {"1": "2", "2": "1"})
     assert report["correct_count"] == 2
     assert [item["user_answer"] for item in report["question_results"]] == ["ice", "water"]
+
+
+@pytest.mark.parametrize("prefix", ["", "/learningcenter"])
+def test_bank_status_access_and_independent_list_filters(client, prefix):
+    admin = f"{prefix}{ADMIN}"
+    public = f"{prefix}/api/english/word-matching"
+    payload = {"name": "Active", "pairs_text": "ice,冰\nwater,水"}
+    patches = {"status": {"enabled": False}, "archive": {"archived": True}}
+    assert client.get(f"{admin}?include_archived=true").status_code == 401
+    assert client.get(f"{admin}/missing").status_code == 401
+    assert client.post(admin, json=payload).status_code == 401
+    assert client.put(f"{admin}/missing", json=payload).status_code == 401
+    for action, body in patches.items():
+        assert client.patch(f"{admin}/missing/{action}", json=body).status_code == 401
+
+    login(client)
+    for action, body in patches.items():
+        assert client.patch(f"{admin}/missing/{action}", json=body).status_code == 404
+        assert client.patch(f"{admin}/missing/{action}", json={}).status_code == 422
+    active = client.post(admin, json=payload).json()
+    disabled_payload = payload | {"name": "Disabled"}
+    disabled = client.post(admin, json=disabled_payload | {"enabled": False}).json()
+    assert disabled["enabled"] is False and disabled["archived"] is False
+    editor = f"{admin}/{disabled['id']}"
+    assert client.put(editor, json=disabled_payload).json() == disabled
+    assert client.put(editor, json=disabled_payload | {"enabled": True}).json()["enabled"] is True
+    assert client.patch(f"{editor}/status", json={"enabled": False}).json() == disabled
+    other = client.post(admin, json=payload | {"name": "Archived"}).json()
+    archived = client.patch(f"{admin}/{other['id']}/archive", json={"archived": True}).json()
+    assert archived == other | {"enabled": False, "archived": True}
+
+    assert client.get(admin).json()["banks"] == [active, disabled]
+    assert client.get(f"{admin}?include_disabled=false").json()["banks"] == [active]
+    assert client.get(f"{admin}?include_archived=true").json()["banks"] == [active, archived, disabled]
+    assert client.get(f"{admin}?include_archived=true&include_disabled=false").json()["banks"] == [active, archived]
+
+    assert client.delete("/api/admin/session").status_code == 200
+    assert client.get(f"{public}/banks?include_disabled=true&include_archived=true").json()["banks"] == [
+        {"id": active["id"], "name": "Active", "pair_count": 2}
+    ]
+    for hidden in (archived, disabled):
+        assert client.post(f"{public}/attempts", json={"bank_id": hidden["id"]}).status_code == 404
+
+
+def test_archive_is_read_only_and_restore_preserves_attempts_and_content(client):
+    login(client)
+    payload = {
+        "name": "Science",
+        "pairs_text": "\n".join(f"{word},{meaning}" for meaning, word in PAIRS.items()),
+        "show_word_bank": True,
+    }
+    bank = client.post(ADMIN, json=payload).json()
+    editor = f"{ADMIN}/{bank['id']}"
+    start = f"{PUBLIC}/attempts"
+    request = {"bank_id": bank["id"]}
+    attempt = client.post(start, json=request).json()
+    grade = f"{start}/{attempt['id']}/grade"
+    archived = bank | {"enabled": False, "archived": True}
+    for _ in range(2):
+        assert client.patch(f"{editor}/archive", json={"archived": True}).json() == archived
+    assert client.get(ADMIN).json()["banks"] == []
+    assert client.get(f"{PUBLIC}/banks").json()["banks"] == []
+    assert client.put(editor, json={"name": "Changed", "pairs_text": "a,一\nb,二", "enabled": True}).status_code == 400
+    assert client.patch(f"{editor}/status", json={"enabled": True}).status_code == 400
+    assert client.post(ADMIN, json=payload).status_code == 400
+    assert client.get(editor).json() == archived | payload
+    report = client.post(grade, json={"answers": answers_for(attempt)}).json()
+    assert report["correct_count"] == len(PAIRS)
+
+    restored = client.patch(f"{editor}/archive", json={"archived": False}).json()
+    assert restored == bank | {"enabled": False}
+    assert client.get(editor).json() == restored | payload
+    assert client.post(start, json=request).status_code == 404
+    assert client.patch(f"{editor}/status", json={"enabled": True}).json() == bank
+    assert client.patch(f"{editor}/archive", json={"archived": False}).json() == bank
+    assert client.post(start, json=request).json()["word_bank"] == sorted(PAIRS.values())
+    assert client.post(grade, json={"answers": answers_for(attempt)}).json() == report
+    assert client.get("/api/reports/history?module=word_matching").json()["reports"] == [report]
+
+
+def test_v12_existing_bank_keeps_word_bank_and_status_after_reopen(tmp_path):
+    path = tmp_path / "schema-v12.sqlite3"
+    pairs = json.dumps([["water", "水"], ["ice", "冰"]], ensure_ascii=False)
+    SQLiteDatabase(path).initialize()
+    with sqlite3.connect(path) as connection:
+        connection.executescript("""
+            DELETE FROM schema_migrations WHERE version=13;
+            DROP TABLE word_matching_banks;
+            CREATE TABLE word_matching_banks (
+                id TEXT PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE,
+                pairs_json TEXT NOT NULL, show_word_bank INTEGER NOT NULL DEFAULT 0 CHECK(show_word_bank IN (0, 1))
+            );
+        """)
+        connection.execute("INSERT INTO word_matching_banks VALUES ('old', 'Old', 'old', ?, 1)", (pairs,))
+    service = WordMatchingService(SQLiteDatabase(path))
+    assert service.list_banks() == [{"id": "old", "name": "Old", "pair_count": 2}]
+    assert service.start_attempt("old")["word_bank"] == ["ice", "water"]
+    service.set_bank_archived("old", True)
+    reopened = WordMatchingService(SQLiteDatabase(path))
+    assert reopened.list_banks() == []
+    assert reopened.get_bank("old") == {
+        "id": "old", "name": "Old", "pair_count": 2, "pairs_text": "water,水\nice,冰",
+        "show_word_bank": True, "enabled": False, "archived": True,
+    }
+    with reopened.database.transaction() as connection:
+        assert connection.execute("SELECT COUNT(*) FROM schema_migrations WHERE version=13").fetchone()[0] == 1
+        assert connection.execute("SELECT pairs_json FROM word_matching_banks").fetchone()[0] == pairs
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute("UPDATE word_matching_banks SET enabled=1 WHERE id='old'")

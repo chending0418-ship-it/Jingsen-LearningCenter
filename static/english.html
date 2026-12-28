@@ -3002,7 +3002,7 @@
                 if (banks.some(bank => bank.id === previous)) select.value = previous;
                 start.disabled = select.disabled = banks.length === 0;
                 reload.hidden = banks.length > 0;
-                matchingStatus(banks.length ? '' : 'There are no word banks yet. Ask an administrator to add one, then reload.');
+                matchingStatus(banks.length ? '' : 'No word banks are available. Ask an administrator to enable one, then reload.');
             } catch (error) {
                 reload.hidden = false;
                 matchingStatus(error.message, true);
@@ -3081,6 +3081,7 @@
                 matchingElement('title').focus();
                 if (words.length) matchingElement('practice').scrollIntoView({ behavior: 'instant', block: 'start' });
             } catch (error) {
+                if (!matchingAttempt) matchingElement('reload').hidden = false;
                 matchingStatus(error.message, true);
             } finally {
                 matchingElement('start').disabled = bank.disabled = matchingElement('retry').disabled = matchingElement('change').disabled = false;
