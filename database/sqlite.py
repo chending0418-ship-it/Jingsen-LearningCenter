@@ -126,6 +126,21 @@ CREATE TABLE IF NOT EXISTS practice_report_items (
     FOREIGN KEY(report_id) REFERENCES practice_reports(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS verb_form_sheets (
+    sequence INTEGER PRIMARY KEY,
+    token_hash TEXT NOT NULL,
+    key_json TEXT NOT NULL,
+    issued_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS verb_form_mistakes (
+    sequence INTEGER NOT NULL REFERENCES verb_form_sheets(sequence),
+    base TEXT NOT NULL,
+    first_answer TEXT NOT NULL,
+    first_at TEXT NOT NULL,
+    corrected_at TEXT,
+    PRIMARY KEY(sequence, base)
+);
+
 CREATE TABLE IF NOT EXISTS word_matching_banks (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -495,6 +510,9 @@ class SQLiteDatabase:
                             connection.execute("""ALTER TABLE chat_threads ADD COLUMN web_mode TEXT NOT NULL
                                                   DEFAULT 'auto' CHECK(web_mode IN ('auto','off'))""")
                             connection.execute("INSERT INTO schema_migrations(version, applied_at) VALUES(12, ?)", (_now(),))
+                        connection.execute(
+                            "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(13, ?)", (_now(),)
+                        )
                     break
                 except sqlite3.OperationalError as exc:
                     if "locked" not in str(exc).lower() or attempt == 5:
