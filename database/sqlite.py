@@ -126,6 +126,21 @@ CREATE TABLE IF NOT EXISTS practice_report_items (
     FOREIGN KEY(report_id) REFERENCES practice_reports(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS verb_form_sheets (
+    sequence INTEGER PRIMARY KEY,
+    token_hash TEXT NOT NULL,
+    key_json TEXT NOT NULL,
+    issued_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS verb_form_mistakes (
+    sequence INTEGER NOT NULL REFERENCES verb_form_sheets(sequence),
+    base TEXT NOT NULL,
+    first_answer TEXT NOT NULL,
+    first_at TEXT NOT NULL,
+    corrected_at TEXT,
+    PRIMARY KEY(sequence, base)
+);
+
 CREATE TABLE IF NOT EXISTS word_matching_banks (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -440,6 +455,11 @@ class SQLiteDatabase:
                     with self.connect() as connection:
                         connection.execute("PRAGMA journal_mode = WAL")
                         connection.executescript(SCHEMA)
+                        # Both verb tables are created by SCHEMA. This migration is
+                        # independent of the Word Matching column upgrade (v13).
+                        connection.execute(
+                            "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(14, ?)", (_now(),)
+                        )
                         connection.execute(
                             "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(1, ?)",
                             (_now(),),

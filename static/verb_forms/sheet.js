@@ -1,3 +1,4 @@
+import {recordMistakes, retrySave} from './mistakes.js?v=server1';
 import {practiceDate, paperFor, correct, score} from './practice.js?v=3';
 
 const get = id => document.getElementById(id);
@@ -22,7 +23,7 @@ function showLoading() {
 }
 
 async function startRound() {
-    if (pending) return;
+    if (pending || state?.unsaved) return;
     const controller = new AbortController();
     pending = controller;
     const timeout = setTimeout(() => controller.abort(), 10000);
@@ -35,11 +36,15 @@ async function startRound() {
         });
         if (!response.ok) throw new Error('Round unavailable');
         const {sequence} = await response.json();
+        const token = response.headers.get('X-Verb-Sheet');
         if (pending !== controller) return;
-        if (!Number.isSafeInteger(sequence) || sequence < 1) throw new Error('Invalid round');
+        if (!token || !Number.isSafeInteger(sequence) || sequence < 1) throw new Error('Invalid round');
         const continuing = Boolean(state);
         paper = paperFor(sequence);
+        nextRound.dataset.sequence = String(sequence);
+        get('sync-error').hidden = true;
         state = {
+            sequence, token,
             firstScore: null, submitted: false, fixed: [],
             answers: Object.fromEntries(paper.flatMap(q => q.blanks.map(b => [b.base, ''])))
         };
@@ -207,6 +212,7 @@ form.addEventListener('submit', event => {
             focusField(empty);
             return;
         }
+        recordMistakes(state, paper, correct);
         state.firstScore ??= score(paper, state.answers);
         state.submitted = true;
     }
@@ -228,4 +234,6 @@ window.addEventListener('pageshow', event => {
 });
 
 for (let i = 0; i < 10; i++) get('meter').append(document.createElement('span'));
+get('sync-retry').addEventListener('click', () => retrySave(state));
+window.addEventListener('online', () => retrySave(state));
 startRound();

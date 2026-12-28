@@ -5,8 +5,8 @@
 - 数据库类型：SQLite
 - 默认数据库文件：`data/learning-center.sqlite3`
 - Schema 定义来源：`database/sqlite.py` 中的 `SCHEMA`
-- 当前 Schema 版本：`13`
-- 表总数：`36`
+- 当前 Schema 版本：`14`
+- 表总数：`38`
 - 本文中的“维度”指表中的字段（列）。
 - SQLite 中的布尔值使用 `INTEGER` 保存：`1` 表示 `true`，`0` 表示 `false`。
 - 日期时间通常使用 `TEXT` 保存 ISO 8601 字符串；日期使用 `YYYY-MM-DD`，月份使用 `YYYY-MM`。
@@ -52,6 +52,8 @@
 | 34 | `chat_turns` | 学习对话 | 一轮提问、回复、状态及重试标识 | 7 |
 | 35 | `chat_sessions` | 家庭访问 | 会话摘要及过期时间 | 2 |
 | 36 | `chat_login_limits` | 家庭访问 | 登录失败窗口及次数 | 3 |
+| 37 | `verb_form_sheets` | 英语动词 | 每组的标准答案与写入凭证摘要 | 4 |
+| 38 | `verb_form_mistakes` | 英语动词 | 每个错空的首次错答与订正时间 | 5 |
 
 ## 3. 系统与迁移表
 
@@ -66,7 +68,7 @@
 
 ### 3.2 `app_state`
 
-用途：保存应用级状态，包括旧数据迁移标记。英语「过去式和分词」使用独立键 `verb_forms_sequence_v1` 保存最近发出的组序号。所有设备共用，每次进入或再练一组时在事务中递增，不保存答案或设备信息。
+用途：保存应用级状态，包括旧数据迁移标记。英语「过去式和分词」使用独立键 `verb_forms_sequence_v1` 保存最近发出的组序号。所有设备共用，每次进入或再练一组时在事务中递增。错题另存于第 6.7 节的表中，不记录设备信息。
 
 | 字段 | 类型 | 可空 | 默认值 | 键/约束 | 说明 |
 | --- | --- | --- | --- | --- | --- |
@@ -314,6 +316,31 @@
 | `expires_at` | `INTEGER` | 非空 | 24 小时过期时间，Unix 秒数 |
 
 `idx_word_matching_attempts_expiry` 用于在开题时清理已过期练习。首次批改在同一事务中追加 `practice_reports` 记录并删除快照。重试以练习 ID 读取已保存报告，逐题结果保存在报告的 `payload_json.question_results` 中。
+
+### 6.6 `verb_form_sheets`
+
+版本 14 为动词练习新增两张表。版本 13 的 Word Matching 状态字段和版本 14 的动词错题表各自校验迁移记录，已有其中一项时仍会补齐另一项。
+
+| 字段 | 类型 | 约束和用途 |
+| --- | --- | --- |
+| `sequence` | INTEGER | 主键，与本次领取的全站出题序号相同 |
+| `token_hash` | TEXT | 必填，仅存该组写入凭证的 SHA-256 摘要 |
+| `key_json` | TEXT | 必填，按原形保存本组 12 空的考查词形与可接受答案，区分 was 和 were |
+| `issued_at` | TEXT | 领取时间，默认 CURRENT_TIMESTAMP，UTC |
+
+每次出题时只清理超过 30 天且没有任何错题的题组。存在错题的题组保留原始标准答案。
+
+### 6.7 `verb_form_mistakes`
+
+| 字段 | 类型 | 约束和用途 |
+| --- | --- | --- |
+| `sequence` | INTEGER | 外键，关联 `verb_form_sheets.sequence` |
+| `base` | TEXT | 动词原形，每组中同一原形只出现一次 |
+| `first_answer` | TEXT | 必填，首次交卷时的原始错答 |
+| `first_at` | TEXT | 必填，首次交卷时间，UTC。当前页面内重试保留原时间，设备时间异常时以接收时间为准 |
+| `corrected_at` | TEXT | 可空，服务器首次核验正确订正的时间，UTC |
+
+`(sequence, base)` 是联合主键。每组只插入首次交卷时的错空，之后仅能将订正时间从空值更新一次。仅服务器保留记录，不进入公开的 Daily Reports，不提供历史查询接口。
 
 ## 7. 模型设置表
 
@@ -631,6 +658,7 @@
 | `reading_books` | `reading_chapters` | `reading_chapters.book_id` | 级联删除章节 |
 | `reading_books` | `reading_sessions` | `reading_sessions.book_id` | 阻止删除仍有历史记录的书籍 |
 | `reading_sessions` | `reading_session_questions` | `reading_session_questions.session_id` | 级联删除逐题记录 |
+| `verb_form_sheets` | `verb_form_mistakes` | `verb_form_mistakes.sequence` | 禁止删除有错题的题组 |
 | `math_sessions` | `math_session_questions` | `math_session_questions.session_id` | 级联删除数学逐题记录 |
 
 ## 11. 索引总览
