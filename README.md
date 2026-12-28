@@ -7,7 +7,7 @@
 当前主线是英语模块升级：
 
 - `English Learning` 拆分为 `Word Palace` 和 `MAP Test`。
-- `Word Palace` 当前包含 `Daily Word` 既有词库练习能力，以及 `Vocabulary Skills` 按 Grade / Topic / Skill 的诊断练习。
+- `Word Palace` 包含 `Daily Word` 普通词库练习、`Word Matching` 看释义拼写单词，以及 `Vocabulary Skills` 按 Grade / Topic / Skill 的诊断练习。
 - `Daily Word` 支持 `Cloze`、`Match`、`Passage Cloze` 三种题型；普通题和短文填空的干扰项优先使用所选词库中的其他词。
 - `MAP Test` 当前包含 `Language Arts` 和 `Reading`。
 - `MAP Language Arts` 已接入用户提供的 Skills 数据，支持按 `Grade -> Topic -> Skill` 出题，并按 `Detail` 做诊断报告。
@@ -18,7 +18,7 @@
 - Math 已加入因式分解专项：每轮固定 10 题（3 道基础 + 5 道进阶 + 2 道挑战，建议约 17 分钟），参考七年级《因式分解大赛（2）》覆盖十字相乘、负首项、多字母、分数配方、相反括号、整体换元与连续公式；原卷含 n 的指数题改用具体整数指数，提供点击式数学键盘、可选草稿、逐级提示、首次答案自动批改和刷新恢复。题目通过规则生成，支持 x、y、a、b、m 和数字分数，使用精确有理数多项式运算检查等价和分解完整性，不调用 AI。
 - `/admin/learningcenter/math` 可查看数学训练历史、正确率、独立答对数、错题、首次答案、参考答案、推导草稿及提示次数。数学记录独立存入 `math_sessions` / `math_session_questions`，不接入英语 Daily Reports。
 
-当前版本以 `data/learning-center.sqlite3` 为统一持久化数据库；旧 JSON/TXT 数据会通过幂等迁移导入并继续作为部署备份来源保留。当前 Schema 版本为 `6`，详细字段见 [`SQLITE_DATABASE_SCHEMA.md`](SQLITE_DATABASE_SCHEMA.md)。
+当前版本以 `data/learning-center.sqlite3` 为统一持久化数据库。旧 JSON/TXT 数据会通过幂等迁移导入并继续作为部署备份来源保留。当前 Schema 版本为 `13`，详细字段见 [`SQLITE_DATABASE_SCHEMA.md`](SQLITE_DATABASE_SCHEMA.md)。
 
 重要功能里程碑、线上部署基线和故障恢复记录见 [`CHANGELOG.md`](CHANGELOG.md)。
 
@@ -293,6 +293,7 @@ SQLite Schema 由 `database/sqlite.py` 定义；应用启动和 `scripts/migrate
 - `/admin/learningcenter/new`：新增词库
 - `/admin/learningcenter/merge`：合并英语词库，预览去重结果并分别设置原词库保留现状、停用或归档
 - `/admin/learningcenter/library?id=<library_id>`：词库详情/编辑
+- `/admin/learningcenter/word-matching`：新建、编辑和管理 Word Matching 配对词库
 - `/admin/learningcenter/skills`：Skills 知识点查看和启用/停用维护
 - `/admin/learningcenter/todo`：Learning Todo 管理
 - `/admin/learningcenter/models`：全站 AI 模型管理
@@ -324,6 +325,14 @@ SQLite Schema 由 `database/sqlite.py` 定义；应用启动和 `scripts/migrate
 - `POST /api/english/grade`
   - 批改完成后写入 SQLite 练习报告表。
   - `passage_cloze` 会按每个 blank 单独计分，并保存错词到历史报告。
+
+### Word Palace / Word Matching
+
+在后台词库列表或配对词库详情页可以启用、停用、归档和取消归档。新建时默认启用，也可以取消「创建后立即启用」。停用后仍可编辑。归档后只能查看，取消归档后仍为停用，需手动启用。学生只能选择已启用且未归档的词库开始练习，已开始的练习仍可在有效期内交卷。普通词库与同名配对词库的状态互相独立。
+
+- 管理员通过 `GET /api/admin/word-matching/banks` 查询。默认包含停用项、隐藏归档项。`include_disabled` 和 `include_archived` 可分别控制这两种状态。
+- 管理员通过 `PATCH /api/admin/word-matching/banks/{id}/status` 提交 `{"enabled": true}` 或 `false`，通过 `PATCH /api/admin/word-matching/banks/{id}/archive` 提交 `{"archived": true}` 或 `false`。编辑时省略 `enabled` 可保留当前状态。
+- 学生端的 `GET /api/english/word-matching/banks` 和 `POST /api/english/word-matching/attempts` 均检查可用状态。以上接口也支持 `/learningcenter` 前缀。
 
 ### Word Palace / Vocabulary Skills
 

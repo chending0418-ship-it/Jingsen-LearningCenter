@@ -43,7 +43,7 @@
 | 25 | `reading_session_questions` | Book Reading | 保存逐题问答、追问、反馈及家长备注 | 18 |
 | 26 | `math_sessions` | Math | 保存固定 10 题的因式分解训练与正确率统计 | 8 |
 | 27 | `math_session_questions` | Math | 保存原题、首次答案、草稿、提示与判题结果 | 9 |
-| 28 | `word_matching_banks` | Word Matching | 保存独立配对词库 | 5 |
+| 28 | `word_matching_banks` | Word Matching | 保存独立配对词库及启用、归档状态 | 7 |
 | 29 | `word_matching_attempts` | Word Matching | 保存未批改的配对题快照 | 3 |
 | 30 | `todo_family_schedule` | Todo | 保存家庭日程和重复规则 | 11 |
 | 31 | `todo_family_schedule_labels` | Todo | 保存家庭日程标签和最近使用顺序 | 2 |
@@ -302,6 +302,10 @@
 | `name_key` | `TEXT` | 非空、唯一 | 用于判定重名的规范化名称 |
 | `pairs_json` | `TEXT` | 非空 | 按输入顺序保存的单词和释义对 |
 | `show_word_bank` | `INTEGER` | 非空，默认 `0`，取值 `0` 或 `1` | 是否在学生答题时显示本轮备选单词 |
+| `enabled` | `INTEGER` | 非空，默认 `1`，取值 `0` 或 `1` | 是否允许学生选择词库并开始新练习 |
+| `archived` | `INTEGER` | 非空，默认 `0`，取值 `0` 或 `1`，归档时 `enabled` 必须为 `0` | 归档词库只读，保留名称、配对内容和备选词设置 |
+
+版本 13 为已有配对词库补充上述两个状态字段，默认启用且未归档。归档与取消归档均保留原行和 ID。取消归档后仍停用，重新启用才会出现在学生列表中。已开始的练习按原快照批改。
 
 ### 6.5 `word_matching_attempts`
 
@@ -315,7 +319,7 @@
 
 ### 6.6 `verb_form_sheets`
 
-版本 14 为动词练习新增两张表。独立安装时不会写入 Word Matching 专用的版本 13 标记。
+版本 14 为动词练习新增两张表。版本 13 的 Word Matching 状态字段和版本 14 的动词错题表各自校验迁移记录，已有其中一项时仍会补齐另一项。
 
 | 字段 | 类型 | 约束和用途 |
 | --- | --- | --- |

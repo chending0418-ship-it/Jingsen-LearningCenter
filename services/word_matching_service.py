@@ -2,6 +2,7 @@
 
 import json
 import random
+import sqlite3
 import time
 import unicodedata
 from datetime import datetime
@@ -43,36 +44,61 @@ def _parse_pairs(text: str) -> list[tuple[str, str]]:
     return pairs
 
 
+def _bank_row(connection: sqlite3.Connection, bank_id: str, *, editable: bool = False) -> sqlite3.Row:
+    row = connection.execute(
+        "SELECT id, name, pairs_json, show_word_bank, enabled, archived FROM word_matching_banks WHERE id=?",
+        (bank_id,),
+    ).fetchone()
+    if row is None:
+        raise LookupError("这组词库不存在。")
+    if editable and row["archived"]:
+        raise ValueError("词库已归档，请先取消归档。")
+    return row
+
+
+def _admin_bank(row: sqlite3.Row, *, include_content: bool = False) -> dict:
+    pairs = json.loads(row["pairs_json"])
+    bank = {
+        "id": row["id"],
+        "name": row["name"],
+        "pair_count": len(pairs),
+        "enabled": bool(row["enabled"]),
+        "archived": bool(row["archived"]),
+    }
+    if include_content:
+        bank["show_word_bank"] = bool(row["show_word_bank"])
+        bank["pairs_text"] = "\n".join(f"{word},{meaning}" for word, meaning in pairs)
+    return bank
+
+
 class WordMatchingService:
     def __init__(self, database: SQLiteDatabase):
         self.database = database
         self.reports = ReportRepository(database)
 
     def list_banks(self) -> list[dict]:
+        return [
+            {"id": bank["id"], "name": bank["name"], "pair_count": bank["pair_count"]}
+            for bank in self.list_admin_banks(include_disabled=False, include_archived=False)
+        ]
+
+    def list_admin_banks(self, *, include_disabled: bool = True, include_archived: bool = False) -> list[dict]:
         with self.database.read() as connection:
-            rows = connection.execute("SELECT id, name, pairs_json FROM word_matching_banks ORDER BY name_key")
-            return [
-                {"id": row["id"], "name": row["name"], "pair_count": len(json.loads(row["pairs_json"]))}
-                for row in rows
-            ]
+            rows = connection.execute(
+                """SELECT id, name, pairs_json, enabled, archived FROM word_matching_banks
+                   WHERE (archived=0 AND (enabled=1 OR ?)) OR (archived=1 AND ?)
+                   ORDER BY name_key""",
+                (include_disabled, include_archived),
+            )
+            return [_admin_bank(row) for row in rows]
 
     def get_bank(self, bank_id: str) -> dict:
         with self.database.read() as connection:
-            row = connection.execute(
-                "SELECT name, pairs_json, show_word_bank FROM word_matching_banks WHERE id=?",
-                (bank_id,),
-            ).fetchone()
-        if row is None:
-            raise LookupError("这组词库不存在。")
-        return {
-            "id": bank_id,
-            "name": row["name"],
-            "show_word_bank": bool(row["show_word_bank"]),
-            "pairs_text": "\n".join(f"{word},{meaning}" for word, meaning in json.loads(row["pairs_json"])),
-        }
+            return _admin_bank(_bank_row(connection, bank_id), include_content=True)
 
     def save_bank(
-        self, name: str, pairs_text: str, bank_id: str | None = None, *, show_word_bank: bool | None = None
+        self, name: str, pairs_text: str, bank_id: str | None = None, *,
+        show_word_bank: bool | None = None, enabled: bool | None = None,
     ) -> dict:
         name = name.strip()
         if not name:
@@ -81,33 +107,54 @@ class WordMatchingService:
         name_key = _normalized(name)
         pairs_json = json.dumps(pairs, ensure_ascii=False)
         with self.database.transaction() as connection:
+            if bank_id is not None:
+                _bank_row(connection, bank_id, editable=True)
             duplicate = connection.execute(
-                "SELECT id FROM word_matching_banks WHERE name_key=?", (name_key,)
+                "SELECT id, archived FROM word_matching_banks WHERE name_key=?", (name_key,)
             ).fetchone()
             if duplicate is not None and duplicate["id"] != bank_id:
+                if duplicate["archived"]:
+                    raise ValueError("已有同名归档词库。请先取消归档，或换一个名称。")
                 raise ValueError("已有同名词库。请选择该词库进行编辑，或换一个名称。")
             if bank_id is None:
                 bank_id = uuid4().hex
                 connection.execute(
-                    """INSERT INTO word_matching_banks(id, name, name_key, pairs_json, show_word_bank)
-                       VALUES (?, ?, ?, ?, ?)""",
-                    (bank_id, name, name_key, pairs_json, int(bool(show_word_bank))),
+                    """INSERT INTO word_matching_banks(id, name, name_key, pairs_json, show_word_bank, enabled)
+                       VALUES (?, ?, ?, ?, ?, COALESCE(?, 1))""",
+                    (bank_id, name, name_key, pairs_json, int(bool(show_word_bank)), enabled),
                 )
-            elif not connection.execute(
-                """UPDATE word_matching_banks
-                   SET name=?, name_key=?, pairs_json=?, show_word_bank=COALESCE(?, show_word_bank)
-                   WHERE id=?""",
-                (name, name_key, pairs_json, show_word_bank, bank_id),
-            ).rowcount:
-                raise LookupError("这组词库不存在。")
-        return {"id": bank_id, "name": name, "pair_count": len(pairs)}
+            else:
+                connection.execute(
+                    """UPDATE word_matching_banks
+                       SET name=?, name_key=?, pairs_json=?, show_word_bank=COALESCE(?, show_word_bank),
+                           enabled=COALESCE(?, enabled)
+                       WHERE id=?""",
+                    (name, name_key, pairs_json, show_word_bank, enabled, bank_id),
+                )
+            return _admin_bank(_bank_row(connection, bank_id))
+
+    def set_bank_enabled(self, bank_id: str, enabled: bool) -> dict:
+        with self.database.transaction() as connection:
+            _bank_row(connection, bank_id, editable=True)
+            connection.execute("UPDATE word_matching_banks SET enabled=? WHERE id=?", (enabled, bank_id))
+            return _admin_bank(_bank_row(connection, bank_id))
+
+    def set_bank_archived(self, bank_id: str, archived: bool) -> dict:
+        with self.database.transaction() as connection:
+            # Only a transition should disable the bank. A repeated restore must not turn it off again.
+            connection.execute(
+                "UPDATE word_matching_banks SET archived=?, enabled=0 WHERE id=? AND archived<>?",
+                (archived, bank_id, archived),
+            )
+            return _admin_bank(_bank_row(connection, bank_id))
 
     def start_attempt(self, bank_id: str) -> dict:
         attempt_id = uuid4().hex
         now = int(time.time())
         with self.database.transaction() as connection:
             bank = connection.execute(
-                "SELECT name, pairs_json, show_word_bank FROM word_matching_banks WHERE id=?",
+                """SELECT name, pairs_json, show_word_bank FROM word_matching_banks
+                   WHERE id=? AND enabled=1 AND archived=0""",
                 (bank_id,),
             ).fetchone()
             if bank is None:

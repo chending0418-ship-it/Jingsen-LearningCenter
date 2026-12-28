@@ -20,7 +20,8 @@
         .matching-admin-button:disabled { opacity: .65; cursor: not-allowed; }
         .learning-admin .admin-context-line { font-size: .75rem; }
         .learning-admin main label { font-size: .8125rem !important; }
-        #bank-show-word-bank { width: 1rem; height: 1rem; padding: 0; accent-color: var(--lc-blue); }
+        #bank-show-word-bank, #bank-enabled { width: 1rem; height: 1rem; padding: 0; accent-color: var(--lc-blue); }
+        #bank-form [hidden] { display: none; }
         #bank-form ::placeholder { color: var(--lc-muted); }
         #bank-status[data-error="true"] { color: #9b231c; }
     </style>
@@ -33,7 +34,7 @@
                 <a href="/admin">BACK2ADMIN</a><span aria-hidden="true">|</span><a href="/admin/learningcenter">Learning Center</a>
             </nav>
             <h1 class="text-3xl font-bold mt-3">Word Matching 词库</h1>
-            <p class="text-gray-500 mt-2">配对词库单独管理。保存后，学生可在 English → Word Palace → Word Matching 选择词库，按释义拼写单词。</p>
+            <p class="text-gray-500 mt-2">配对词库单独管理。启用后，学生可在 English → Word Palace → Word Matching 选择词库，按释义拼写单词。</p>
         </header>
 
         <div class="card border bg-white/75 p-5 md:p-6 space-y-5">
@@ -45,6 +46,18 @@
                 <button id="bank-reload" type="button" class="matching-admin-button mt-3" hidden>重新加载词库</button>
             </div>
             <form id="bank-form" class="space-y-4">
+                <label id="bank-create-state" class="inline-flex items-center gap-2">
+                    <input id="bank-enabled" type="checkbox" checked disabled>
+                    创建后立即启用
+                </label>
+                <div id="bank-actions" hidden>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span id="bank-state" class="text-sm font-bold"></span>
+                        <button type="button" id="bank-toggle" class="matching-admin-button" disabled>停用</button>
+                        <button type="button" id="bank-archive" class="matching-admin-button" disabled>归档</button>
+                    </div>
+                    <p id="bank-state-help" class="text-sm text-gray-600 mt-1"></p>
+                </div>
                 <div>
                     <label for="bank-name" class="block mb-1">词库名称</label>
                     <input id="bank-name" class="w-full p-2.5" type="text" placeholder="例如 科学 Packet3" required maxlength="100" disabled>
@@ -68,14 +81,18 @@
     </main>
 
     <script>
-        const bankApi = '/api/admin/word-matching/banks';
+        const basePath = location.pathname.startsWith('/learningcenter/') ? '/learningcenter' : '';
+        const bankApi = basePath + '/api/admin/word-matching/banks';
         const bankPicker = document.getElementById('bank-picker');
         const bankName = document.getElementById('bank-name');
         const bankPairs = document.getElementById('bank-pairs');
         const showWordBank = document.getElementById('bank-show-word-bank');
         const bankSave = document.getElementById('bank-save');
         const bankReload = document.getElementById('bank-reload');
-        let editingBank = '';
+        const bankEnabled = document.getElementById('bank-enabled');
+        const bankToggle = document.getElementById('bank-toggle');
+        const bankArchive = document.getElementById('bank-archive');
+        let editingBank = null;
 
         function setStatus(message, error = false) {
             const status = document.getElementById('bank-status');
@@ -83,8 +100,12 @@
             status.textContent = message;
         }
 
-        function disableEditor(disabled) {
-            bankName.disabled = bankPairs.disabled = showWordBank.disabled = bankSave.disabled = disabled;
+        function setBusy(busy) {
+            const archived = Boolean(editingBank?.archived);
+            bankPicker.disabled = bankArchive.disabled = busy;
+            bankName.disabled = bankPairs.disabled = showWordBank.disabled = bankSave.disabled = busy || archived;
+            bankToggle.disabled = busy || archived;
+            bankEnabled.disabled = busy || Boolean(editingBank);
         }
 
         async function bankRequest(path = '', options = {}) {
@@ -97,21 +118,21 @@
             return data;
         }
 
-        const bankLabel = bank => `${bank.name}（${bank.pair_count} 对）`;
+        const bankState = bank => bank.archived ? '已归档' : bank.enabled ? '启用中' : '已停用';
+        const bankLabel = bank => `${bank.name}（${bank.pair_count} 对，${bankState(bank)}）`;
 
         async function loadBanks() {
             bankReload.hidden = true;
             setStatus('正在加载词库…');
             try {
-                const { banks } = await bankRequest();
+                const { banks } = await bankRequest('?include_disabled=true&include_archived=true');
                 bankPicker.replaceChildren(new Option('新建词库', ''), ...banks.map(bank => new Option(bankLabel(bank), bank.id)));
                 const requested = new URLSearchParams(location.search).get('id');
                 if (requested && banks.some(bank => bank.id === requested)) {
                     await selectBank(requested);
                     return;
                 }
-                bankPicker.disabled = false;
-                disableEditor(false);
+                setBusy(false);
                 setStatus(requested ? '这组词库不存在。请选择现有词库。' : '', Boolean(requested));
             } catch (error) {
                 bankReload.hidden = false;
@@ -119,62 +140,102 @@
             }
         }
 
-        function setEditingBank(id) {
-            editingBank = bankPicker.value = id;
+        function setEditingBank(bank) {
+            editingBank = bank;
+            document.getElementById('bank-create-state').hidden = Boolean(bank);
+            document.getElementById('bank-actions').hidden = !bank;
+            if (bank) {
+                const option = Array.from(bankPicker.options).find(item => item.value === bank.id);
+                if (option) option.textContent = bankLabel(bank);
+                else bankPicker.add(new Option(bankLabel(bank), bank.id));
+                document.getElementById('bank-state').textContent = bankState(bank);
+                bankToggle.hidden = bank.archived;
+                bankToggle.textContent = bank.enabled ? '停用' : '启用';
+                bankArchive.textContent = bank.archived ? '取消归档' : '归档';
+                document.getElementById('bank-state-help').textContent = bank.archived
+                    ? '归档词库仅供查看。取消归档后仍为停用状态，需要时请重新启用。'
+                    : '停用或归档后，学生不能再用这组词库开始新练习。';
+            }
+            bankPicker.value = bank?.id || '';
             const url = new URL(location.href);
-            if (id) url.searchParams.set('id', id);
+            if (bank) url.searchParams.set('id', bank.id);
             else url.searchParams.delete('id');
             history.replaceState(null, '', url);
         }
 
         async function selectBank(selected) {
-            bankPicker.disabled = true;
-            disableEditor(true);
+            setBusy(true);
             setStatus(selected ? '正在读取词库…' : '');
             try {
-                const bank = selected ? await bankRequest(`/${encodeURIComponent(selected)}`) : { name: '', pairs_text: '' };
-                bankName.value = bank.name;
-                bankPairs.value = bank.pairs_text;
-                showWordBank.checked = bank.show_word_bank === true;
-                setEditingBank(selected);
+                const bank = selected ? await bankRequest(`/${encodeURIComponent(selected)}`) : null;
+                bankName.value = bank?.name || '';
+                bankPairs.value = bank?.pairs_text || '';
+                showWordBank.checked = bank?.show_word_bank === true;
+                bankEnabled.checked = true;
+                setEditingBank(bank);
                 setStatus('');
             } catch (error) {
-                bankPicker.value = editingBank;
+                bankPicker.value = editingBank?.id || '';
                 setStatus(error.message, true);
             } finally {
-                bankPicker.disabled = false;
-                disableEditor(false);
+                setBusy(false);
             }
         }
 
+        async function updateBankState(action, changes) {
+            if (!editingBank || bankPicker.disabled) return;
+            if (changes.archived) {
+                if (bankName.value !== editingBank.name || bankPairs.value !== editingBank.pairs_text ||
+                    showWordBank.checked !== editingBank.show_word_bank) {
+                    return setStatus('请先保存修改，再归档词库。', true);
+                }
+                if (!window.confirm(`确认归档“${editingBank.name}”吗？归档后会保留全部词条，并停止用于出题。`)) return;
+            }
+            setBusy(true);
+            setStatus('正在更新状态…');
+            try {
+                const bank = await bankRequest(`/${encodeURIComponent(editingBank.id)}/${action}`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(changes)
+                });
+                setEditingBank({ ...editingBank, ...bank });
+                setStatus(action === 'archive' && !bank.archived
+                    ? '已取消归档，需要时请重新启用。' : `词库${bankState(bank)}。`);
+            } catch (error) {
+                setStatus(error.message, true);
+            } finally {
+                setBusy(false);
+            }
+        }
+
+        bankToggle.addEventListener('click', () => updateBankState('status', { enabled: !editingBank.enabled }));
+        bankArchive.addEventListener('click', () => updateBankState('archive', { archived: !editingBank.archived }));
         bankPicker.addEventListener('change', () => selectBank(bankPicker.value));
 
         document.getElementById('bank-form').addEventListener('submit', async event => {
             event.preventDefault();
-            bankPicker.disabled = true;
-            disableEditor(true);
+            if (bankSave.disabled) return;
+            setBusy(true);
             setStatus('正在保存…');
             try {
-                const bank = await bankRequest(editingBank ? `/${encodeURIComponent(editingBank)}` : '', {
+                const bank = await bankRequest(editingBank ? `/${encodeURIComponent(editingBank.id)}` : '', {
                     method: editingBank ? 'PUT' : 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         name: bankName.value,
                         pairs_text: bankPairs.value,
-                        show_word_bank: showWordBank.checked
+                        show_word_bank: showWordBank.checked,
+                        enabled: editingBank ? undefined : bankEnabled.checked
                     })
                 });
-                const option = Array.from(bankPicker.options).find(item => item.value === bank.id);
-                if (option) option.textContent = bankLabel(bank);
-                else bankPicker.add(new Option(bankLabel(bank), bank.id));
-                setEditingBank(bank.id);
+                setEditingBank({ ...bank, pairs_text: bankPairs.value, show_word_bank: showWordBank.checked });
                 bankName.value = bank.name;
                 setStatus(`已保存「${bank.name}」，共 ${bank.pair_count} 对。`);
             } catch (error) {
                 setStatus(error.message, true);
             } finally {
-                bankPicker.disabled = false;
-                disableEditor(false);
+                setBusy(false);
             }
         });
 
