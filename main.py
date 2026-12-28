@@ -46,6 +46,7 @@ app.add_middleware(
 
 # 注册各学科路由（兼容根路径与 /learningcenter 前缀）
 app.include_router(english.router)
+app.include_router(english.verb_admin_router)
 app.include_router(word_matching.router)
 app.include_router(word_matching.admin_router)
 app.include_router(chinese.router)
@@ -73,6 +74,7 @@ app.include_router(learning_chat.router)
 app.include_router(learning_chat.router, prefix=BASE_PATH)
 
 app.include_router(english.router, prefix=BASE_PATH)
+app.include_router(english.verb_admin_router, prefix=BASE_PATH)
 app.include_router(word_matching.router, prefix=BASE_PATH)
 app.include_router(word_matching.admin_router, prefix=BASE_PATH)
 app.include_router(chinese.router, prefix=BASE_PATH)
@@ -339,6 +341,13 @@ async def serve_learningcenter_admin_reading(request: Request):
 @app.get("/admin/learningcenter/word-matching")
 async def serve_word_matching_admin(request: Request):
     return serve_admin_file(request, "static/admin_word_matching.html", "Word Matching admin page not found")
+
+
+@app.get("/admin/learningcenter/verb-forms")
+async def serve_verb_mistakes_admin(request: Request):
+    response = serve_admin_file(request, "static/admin_verb_forms.html", "Verb mistakes page not found")
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @app.get("/admin/learningcenter/math")

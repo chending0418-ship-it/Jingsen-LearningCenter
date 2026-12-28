@@ -16,6 +16,7 @@
 - 新增 `Daily Reports`，将 Daily Word、Vocabulary Skills 和 MAP Language Arts 的每日练习历史保存到统一 SQLite 数据库。
 - Word Palace 的普通 Daily Word（`cloze` / `match`）和 Vocabulary Skills 已改为异步分批出题：创建任务后立即返回，首批 3 题生成后即可开始答题，后续题目在后台继续生成。
 - Math 已加入因式分解专项：每轮固定 10 题（3 道基础 + 5 道进阶 + 2 道挑战，建议约 17 分钟），参考七年级《因式分解大赛（2）》覆盖十字相乘、负首项、多字母、分数配方、相反括号、整体换元与连续公式；原卷含 n 的指数题改用具体整数指数，提供点击式数学键盘、可选草稿、逐级提示、首次答案自动批改和刷新恢复。题目通过规则生成，支持 x、y、a、b、m 和数字分数，使用精确有理数多项式运算检查等价和分解完整性，不调用 AI。
+- `/english/verb-forms` 按空记录首次错答。家长登录后在 Learning Center 管理 → 动词错题本（`/admin/learningcenter/verb-forms`）按词形、次数和时间复盘。全站练习共用一本，订正不覆盖首次错答。断网时使用同一浏览器重新进入练习可重试同步，未成功提交过的题组需在 30 天内同步。
 - `/admin/learningcenter/math` 可查看数学训练历史、正确率、独立答对数、错题、首次答案、参考答案、推导草稿及提示次数。数学记录独立存入 `math_sessions` / `math_session_questions`，不接入英语 Daily Reports。
 
 当前版本以 `data/learning-center.sqlite3` 为统一持久化数据库；旧 JSON/TXT 数据会通过幂等迁移导入并继续作为部署备份来源保留。当前 Schema 版本为 `6`，详细字段见 [`SQLITE_DATABASE_SCHEMA.md`](SQLITE_DATABASE_SCHEMA.md)。

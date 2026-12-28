@@ -13,7 +13,9 @@ before(async () => {
 });
 after(async () => browser?.close());
 
-async function device(t, draw) {
+const sheet = sequence => ({json: {sequence}, headers: {'X-Verb-Sheet': 'a'.repeat(43)}});
+
+async function device(t, draw, save = route => route.fulfill({json: {saved: true}})) {
     const page = await browser.newPage({viewport: {width: 390, height: 844}});
     page.setDefaultTimeout(5000);
     const errors = [];
@@ -28,6 +30,10 @@ async function device(t, draw) {
             assert.equal(request.method(), 'POST');
             assert.equal(request.postData(), null);
             return draw(route);
+        }
+        if (request.url() === root + '/api/english/verb-forms/mistakes') {
+            assert.equal(request.method(), 'POST');
+            return save(route);
         }
         if (!request.url().startsWith(root + '/')) return route.abort();
         const file = request.url() === url ? 'index.html' : path.basename(new URL(request.url()).pathname);
@@ -50,7 +56,7 @@ async function assertFresh(page, sequence) {
 
 test('new devices, reload, navigation and history restoration never resume a local sheet', async t => {
     let sequence = 0;
-    const draw = route => route.fulfill({json: {sequence: ++sequence}});
+    const draw = route => route.fulfill(sheet(++sequence));
     const phone = await device(t, draw);
     const laptop = await device(t, draw);
     await phone.addInitScript(() => {
@@ -78,7 +84,7 @@ test('new devices, reload, navigation and history restoration never resume a loc
 
 test('grade, retry mistakes and advance with or without corrections', async t => {
     let sequence = 0;
-    const page = await device(t, route => route.fulfill({json: {sequence: ++sequence}}));
+    const page = await device(t, route => route.fulfill(sheet(++sequence)));
     await page.goto(url);
     await assertFresh(page, 1);
     const fields = page.locator('input');
@@ -126,7 +132,7 @@ test('failed requests offer retry, keep graded work and suppress duplicate draws
     const page = await device(t, async route => {
         calls++;
         if (calls === 1 || calls === 3) return route.fulfill({status: 503});
-        return route.fulfill({json: {sequence: calls / 2}});
+        return route.fulfill(sheet(calls / 2));
     });
     await page.goto(url);
     await page.locator('#retry').click();
@@ -140,4 +146,94 @@ test('failed requests offer retry, keep graded work and suppress duplicate draws
     await page.locator('#next-round').waitFor({state: 'hidden'});
     await assertFresh(page, 2);
     assert.equal(calls, 4);
+});
+
+async function fillPaper(page, sequence, wrong = {}) {
+    for (const item of paperFor(sequence).flatMap(q => q.blanks)) {
+        await page.locator('input[name="' + item.base + '"]').fill(wrong[item.base] ?? item.answers[0]);
+    }
+    await page.locator('#action').click();
+}
+
+test('only first wrong blanks are saved and survive failed sync, retries and a reload', async t => {
+    let sequence = 0;
+    const calls = [];
+    let offline = true;
+    const page = await device(t, route => route.fulfill(sheet(++sequence)), route => {
+        calls.push(route.request().postDataJSON());
+        return route.fulfill(offline ? {status: 503} : {json: {saved: true}});
+    });
+    await page.goto(url);
+    await assertFresh(page, 1);
+    const [left, right] = paperFor(1)[8].blanks;
+    const mistakes = {[right.base]: 'wrong1'};
+    await fillPaper(page, 1, mistakes);
+    const retry = page.locator('#sync-retry');
+    await retry.waitFor();
+    assert.deepEqual(calls[0].mistakes, mistakes);
+    assert.deepEqual(calls[0].corrections, {});
+    assert.ok(!Object.hasOwn(calls[0].mistakes, left.base));
+    const action = page.locator('#action');
+    for (const value of ['wrong2', right.answers[0]]) {
+        await action.click();
+        await page.locator('input:not([readonly])').fill(value);
+        await action.click();
+    }
+    await page.waitForFunction(() => !document.getElementById('sync-retry').hidden);
+    assert.equal(calls.length, 2);
+    assert.deepEqual(calls[1], {...calls[0], corrections: {[right.base]: right.answers[0]}});
+    offline = false;
+    await page.reload();
+    await assertFresh(page, 2);
+    await page.waitForFunction(() => !Object.keys(localStorage).some(k => k.startsWith('english.verb-mistakes.')));
+    assert.deepEqual(calls[2], calls[1]);
+    await fillPaper(page, 2);
+    assert.equal(await page.locator('#progress').textContent(), '答对 10 / 10 题');
+    assert.equal(calls.length, 3);
+});
+
+test('a slow save cannot drop a newer correction, even without local storage', async t => {
+    let release;
+    const delay = new Promise(resolve => { release = resolve; });
+    const calls = [];
+    const page = await device(t, route => route.fulfill(sheet(1)), async route => {
+        calls.push(route.request().postDataJSON());
+        if (calls.length === 1) await delay;
+        return route.fulfill({json: {saved: true}});
+    });
+    await page.addInitScript(() => Object.defineProperty(window, 'localStorage', {
+        get() { throw new Error('blocked'); }
+    }));
+    await page.goto(url);
+    await assertFresh(page, 1);
+    const [a, b] = paperFor(1)[9].blanks;
+    const mistakes = {[a.base]: 'wrong A', [b.base]: 'wrong B'};
+    await fillPaper(page, 1, mistakes);
+    await page.locator('#action').click();
+    await page.locator('input[name="' + a.base + '"]').fill(a.answers[0]);
+    await page.locator('input[name="' + b.base + '"]').fill('still wrong');
+    await page.locator('#action').click();
+    release();
+    await page.getByText(/错题已保存/).waitFor();
+    assert.equal(calls.length, 2);
+    assert.deepEqual(calls[0].mistakes, mistakes);
+    assert.deepEqual(calls[1], {...calls[0], corrections: {[a.base]: a.answers[0]}});
+});
+
+test('unrecognized sheet keeps its original pending for manual retry without an automatic loop', async t => {
+    const calls = [];
+    const page = await device(t, route => route.fulfill(sheet(2)), route => {
+        calls.push(route.request().postDataJSON());
+        return route.fulfill(calls.length === 1 ? {status: 404} : {json: {saved: true}});
+    });
+    await page.goto(url);
+    await assertFresh(page, 2);
+    await page.evaluate(() => { Object.hasOwn = undefined; });
+    await fillPaper(page, 2, {fall: 'falled'});
+    await page.getByText(/请保留批改截图/).waitFor();
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    assert.equal(calls.length, 1);
+    await page.locator('#sync-retry').click();
+    await page.getByText(/错题已保存/).waitFor();
+    assert.deepEqual(calls[0], calls[1]);
 });

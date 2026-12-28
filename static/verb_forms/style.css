@@ -157,6 +157,9 @@ button:active { transform: translateY(1px); }
 }
 .needs-correction #next-round:hover { background: #edf2ff; }
 #message:not(:empty) { margin-top: 12px; }
+.sync { grid-column: 1 / -1; font-size: 14px; color: var(--muted); }
+#sync-status:not(:empty) { display: inline-block; margin-top: 6px; }
+#sync-retry { width: auto; min-height: 40px; color: var(--blue); background: transparent; font-size: inherit; text-decoration: underline; }
 @media (max-width: 900px) {
     form {
         grid-template-columns: minmax(0, 1fr);
