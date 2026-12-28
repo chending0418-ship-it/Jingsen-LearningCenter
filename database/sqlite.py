@@ -453,6 +453,11 @@ class SQLiteDatabase:
                     with self.connect() as connection:
                         connection.execute("PRAGMA journal_mode = WAL")
                         connection.executescript(SCHEMA)
+                        # Both verb tables are created by SCHEMA. This migration is
+                        # independent of the Word Matching column upgrade (v13).
+                        connection.execute(
+                            "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(14, ?)", (_now(),)
+                        )
                         connection.execute(
                             "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(1, ?)",
                             (_now(),),
@@ -510,9 +515,6 @@ class SQLiteDatabase:
                             connection.execute("""ALTER TABLE chat_threads ADD COLUMN web_mode TEXT NOT NULL
                                                   DEFAULT 'auto' CHECK(web_mode IN ('auto','off'))""")
                             connection.execute("INSERT INTO schema_migrations(version, applied_at) VALUES(12, ?)", (_now(),))
-                        connection.execute(
-                            "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(13, ?)", (_now(),)
-                        )
                     break
                 except sqlite3.OperationalError as exc:
                     if "locked" not in str(exc).lower() or attempt == 5:

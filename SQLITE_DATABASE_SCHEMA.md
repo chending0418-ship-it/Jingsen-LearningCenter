@@ -5,7 +5,7 @@
 - 数据库类型：SQLite
 - 默认数据库文件：`data/learning-center.sqlite3`
 - Schema 定义来源：`database/sqlite.py` 中的 `SCHEMA`
-- 当前 Schema 版本：`13`
+- 当前 Schema 版本：`14`
 - 表总数：`38`
 - 本文中的“维度”指表中的字段（列）。
 - SQLite 中的布尔值使用 `INTEGER` 保存：`1` 表示 `true`，`0` 表示 `false`。
@@ -314,6 +314,8 @@
 `idx_word_matching_attempts_expiry` 用于在开题时清理已过期练习。首次批改在同一事务中追加 `practice_reports` 记录并删除快照。重试以练习 ID 读取已保存报告，逐题结果保存在报告的 `payload_json.question_results` 中。
 
 ### 6.6 `verb_form_sheets`
+
+版本 14 为动词练习新增两张表。独立安装时不会写入 Word Matching 专用的版本 13 标记。
 
 | 字段 | 类型 | 约束和用途 |
 | --- | --- | --- |

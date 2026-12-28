@@ -171,9 +171,12 @@ def test_verb_upgrade_preserves_existing_sequence(tmp_path):
     with SQLiteDatabase(path).transaction() as conn:
         conn.execute('DROP TABLE verb_form_mistakes')
         conn.execute('DROP TABLE verb_form_sheets')
-        conn.execute('DELETE FROM schema_migrations WHERE version=13')
+        conn.execute('DELETE FROM schema_migrations WHERE version=14')
+        previous = conn.execute('SELECT applied_at FROM schema_migrations WHERE version=13').fetchone()
         conn.execute("INSERT INTO app_state VALUES('verb_forms_sequence_v1', '22', CURRENT_TIMESTAMP)")
     with SQLiteDatabase(path).read() as conn:
         assert conn.execute("SELECT value FROM app_state WHERE key='verb_forms_sequence_v1'").fetchone()[0] == '22'
-        assert conn.execute('SELECT COUNT(*) FROM schema_migrations WHERE version=13').fetchone()[0] == 1
+        assert conn.execute('SELECT COUNT(*) FROM schema_migrations WHERE version=14').fetchone()[0] == 1
+        # Installing verb history must never mark an unrelated migration as done.
+        assert conn.execute('SELECT applied_at FROM schema_migrations WHERE version=13').fetchone() == previous
         assert conn.execute('SELECT COUNT(*) FROM verb_form_mistakes').fetchone()[0] == 0
