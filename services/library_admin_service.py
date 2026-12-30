@@ -43,8 +43,8 @@ class LibraryAdminService:
     def _now(self) -> str:
         return datetime.utcnow().isoformat() + "Z"
 
-    def _read_registry_unlocked(self) -> Dict[str, Any]:
-        data = self._repository.read_registry()
+    def _read_registry_unlocked(self, *, for_practice: bool = False) -> Dict[str, Any]:
+        data = self._repository.read_registry(for_practice=for_practice)
         if not isinstance(data, dict):
             return {"version": 1, "libraries": []}
         data.setdefault("version", 1)
@@ -82,7 +82,7 @@ class LibraryAdminService:
     ) -> Dict[str, Any]:
         subject = row["subject"]
         if total_items is None:
-            items = row.get("items", []) if archived else self._repository.get_items(row["file_name"])
+            items = row.get("items", []) if archived else self._repository.get_active_items(row["id"])
             total_items = len(items)
         return {
             "id": row["id"],
@@ -148,7 +148,7 @@ class LibraryAdminService:
             if not row:
                 raise ValueError("词库不存在")
 
-            items = list(row.get("items", [])) if archived else self._repository.get_items(row["file_name"])
+            items = list(row.get("items", [])) if archived else self._repository.get_active_items(row["id"])
             result = self._library_with_count(row, archived=archived, total_items=len(items))
             result["items"] = items
             return result
@@ -321,7 +321,7 @@ class LibraryAdminService:
                 x for x in registry.get("libraries", [])
                 if x.get("subject") == subject
                 and bool(x.get("enabled"))
-                and len(self._repository.get_items(x["file_name"])) > 0
+                and len(self._repository.get_active_items(x["id"])) > 0
             ]
 
             if library_type and subject != "english":
@@ -339,7 +339,7 @@ class LibraryAdminService:
         library_type: Optional[str] = None,
     ) -> Dict[str, Any]:
         with self._lock:
-            registry = self._read_registry_unlocked()
+            registry = self._read_registry_unlocked(for_practice=True)
             libraries = registry.get("libraries", [])
 
             if requested_library:
@@ -353,7 +353,7 @@ class LibraryAdminService:
                     raise ValueError(f"词库不存在: {requested_library}")
                 if not target.get("enabled"):
                     raise ValueError(f"词库未启用: {requested_library}")
-                if not self._repository.get_items(target["file_name"]):
+                if not self._repository.get_active_items(target["id"]):
                     raise ValueError(f"词库为空或文件不存在: {requested_library}")
                 if subject != "english" and library_type and target.get("library_type") and target.get("library_type") != library_type:
                     raise ValueError(f"词库类型不匹配: {requested_library} 不支持 {library_type}")
@@ -363,7 +363,7 @@ class LibraryAdminService:
                 x for x in libraries
                 if x.get("subject") == subject
                 and bool(x.get("enabled"))
-                and len(self._repository.get_items(x["file_name"])) > 0
+                and len(self._repository.get_active_items(x["id"])) > 0
             ]
             enabled_rows = sorted(enabled_rows, key=lambda x: x.get("created_at", ""))
 
@@ -387,7 +387,7 @@ class LibraryAdminService:
         return random.sample(items, safe_count)
 
     def _find_active_library(self, key: str) -> Optional[Dict[str, Any]]:
-        libraries = self._read_registry_unlocked()["libraries"]
+        libraries = self._read_registry_unlocked(for_practice=True)["libraries"]
         return self._find_library_by_file_name(libraries, key) or self._find_library_by_name(libraries, key)
 
     def get_library_items(self, file_name: str) -> List[str]:
@@ -395,7 +395,7 @@ class LibraryAdminService:
             lib = self._find_active_library(file_name)
             if not lib:
                 return []
-            return self._repository.get_items(lib["file_name"])
+            return self._repository.get_active_items(lib["id"])
 
     def get_public_library_info(self, file_name: str) -> Dict[str, Any]:
         with self._lock:
@@ -403,7 +403,7 @@ class LibraryAdminService:
             if not lib:
                 raise ValueError("词库不存在")
 
-            total_words = len(self._repository.get_items(lib["file_name"]))
+            total_words = len(self._repository.get_active_items(lib["id"]))
             file_path = str(self._database.path)
 
         return {

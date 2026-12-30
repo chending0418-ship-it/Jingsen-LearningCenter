@@ -242,3 +242,58 @@ def test_edit_items_changes_only_target_and_rolls_back_when_metadata_write_fails
     with pytest.raises(sqlite3.IntegrityError):
         service.replace_library_items("target", ["uncommitted"])
     assert _snapshot(service) == after
+
+
+def test_archived_alias_conflict_does_not_break_admin_or_student_reads(service, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from api import admin, english
+
+    _seed(service, "current", "Shared", None)
+    _seed(service, "archived", "Past", "Shared", archived=True)
+    _seed(service, "other", "Other", "other-source")
+    before = _snapshot(service)
+    monkeypatch.setattr(admin, "library_admin_service", service)
+    monkeypatch.setattr(english.english_service, "library_admin_service", service)
+    app = FastAPI()
+    app.dependency_overrides[admin.require_admin_session] = lambda: True
+    for prefix in ("", "/learningcenter"):
+        app.include_router(admin.router, prefix=prefix)
+        app.include_router(english.router, prefix=prefix)
+
+    with TestClient(app) as client:
+        for prefix in ("", "/learningcenter"):
+            libraries = prefix + "/api/admin/libraries"
+            response = client.get(libraries, params={"include_archived": True})
+            assert response.status_code == 200 and response.json()["total"] == 3
+            for key in ("current", "archived", "other"):
+                assert client.get(f"{libraries}/{key}").json()["items"] == [key]
+            assert set(client.get(prefix + "/api/english/libraries").json()) == {"Shared", "Other"}
+            info = client.get(prefix + "/api/english/library/Shared").json()
+            assert info["name"] == "Shared" and info["total_words"] == 1
+            assert client.put(f"{libraries}/current/items", json={"items": ["bad"]}).status_code == 400
+    assert _snapshot(service) == before
+
+
+@pytest.mark.parametrize("original_alias", [None, "EnglishSource", "Chinese"])
+def test_practice_keys_do_not_cross_languages_when_alias_shadows_a_display_name(service, original_alias):
+    _seed(service, "apple", "English", original_alias)
+    _seed(service, "果实", "Chinese", "English", subject="chinese", kind="word_discrim")
+    before = _snapshot(service)
+    for requested in (True, False):
+        for subject, display, expected in (("english", "English", "apple"), ("chinese", "Chinese", "果实")):
+            resolved = service.resolve_enabled_library(subject, display if requested else None)
+            key = resolved["file_name"]
+            assert service.get_library_items(key) == [expected]
+            assert service.get_random_library_items(key, 1) == [expected]
+            assert service.get_public_library_info(key)["name"] == display
+            assert service.get_library(expected)["items"] == [expected]
+    assert _snapshot(service) == before
+
+
+def test_archived_display_name_cannot_resolve_to_another_active_library(service):
+    _seed(service, "prior", "Old", "Source", archived=True)
+    _seed(service, "live", "New", "Old")
+    assert service.get_library_items("Old") == []
+    assert service.get_library_items(service.resolve_enabled_library("english", "New")["file_name"]) == ["live"]
+    assert service.get_library("live")["file_name"] == "Old"  # Retain the original admin metadata.

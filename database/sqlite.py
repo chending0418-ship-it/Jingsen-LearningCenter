@@ -741,10 +741,24 @@ class LibraryRepository:
             with self.database.transaction() as conn:
                 operation(conn)
 
-    def read_registry(self) -> Dict[str, Any]:
+    def read_registry(self, *, for_practice: bool = False) -> Dict[str, Any]:
         with self.database.read() as connection:
-            rows = connection.execute("SELECT * FROM libraries WHERE archived = 0 ORDER BY created_at, id").fetchall()
-        return {"version": 1, "libraries": [self._row_payload(row) for row in rows]}
+            rows = connection.execute(
+                """SELECT active.*, EXISTS (
+                       SELECT 1 FROM libraries other
+                       WHERE other.name = active.legacy_file_name AND other.id <> active.id
+                   ) AS shadowed_alias
+                   FROM libraries active WHERE active.archived = 0 ORDER BY active.created_at, active.id"""
+            ).fetchall()
+        libraries = []
+        for row in rows:
+            payload = self._row_payload(row)
+            # English and Chinese practice pass file_name between requests. A real
+            # display name, even an archived one, must never resolve to a different ID.
+            if for_practice and row["shadowed_alias"]:
+                payload["file_name"] = payload["name"]
+            libraries.append(payload)
+        return {"version": 1, "libraries": libraries}
 
     def read_archive(self) -> Dict[str, Any]:
         with self.database.read() as connection:
@@ -783,6 +797,15 @@ class LibraryRepository:
                     "SELECT content FROM library_items WHERE library_id = ? ORDER BY sort_order", (row["id"],)
                 ).fetchall()
             ]
+
+    def get_active_items(self, library_id: str) -> List[str]:
+        with self.database.read() as connection:
+            return [row[0] for row in connection.execute(
+                """SELECT item.content FROM library_items item
+                   JOIN libraries lib ON lib.id = item.library_id
+                   WHERE lib.id = ? AND lib.archived = 0 ORDER BY item.sort_order""",
+                (library_id,),
+            )]
 
     def replace_items(self, file_name: str, items: List[str]) -> None:
         with self.database.transaction() as connection:
@@ -2060,6 +2083,11 @@ def _import_main(root: Path, db: SQLiteDatabase, connection: sqlite3.Connection)
         subject = "chinese" if path.stem.startswith("chinese_") else "english"
         now = _now()
         active_rows.append({"id": uuid.uuid5(uuid.NAMESPACE_URL, f"jingsen-library:{path.stem}").hex, "subject": subject, "name": path.stem, "file_name": path.stem, "enabled": True, "created_at": now, "updated_at": now})
+
+    # An interrupted legacy archive can leave the same ID in both files. Keep
+    # both filenames reserved above, but only the archive may supply its items.
+    archived_ids = {str(row["id"]) for row in archived_rows}
+    active_rows = [row for row in active_rows if str(row["id"]) not in archived_ids]
 
     # Preserve the type inference formerly performed on every service construction.
     for entry in active_rows + archived_rows:

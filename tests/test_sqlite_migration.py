@@ -300,3 +300,32 @@ def test_unrecognized_marker_value_blocks_automatic_import(tmp_path):
     assert result["status"] == result["todo_status"] == "protected_existing_data"
     with db.read() as conn:
         assert [r[0] for r in conn.execute("SELECT value FROM app_state")] == ["unknown"]
+
+
+@pytest.mark.parametrize("items", [[], ["kept", "kept", "last"]], ids=["empty", "nonempty"])
+@pytest.mark.parametrize("stale_txt", [False, True], ids=["missing-txt", "stale-txt"])
+@pytest.mark.parametrize("archive_file", ["current", "past"], ids=["same-filename", "renamed"])
+def test_archived_items_win_when_registry_still_contains_same_id(tmp_path, items, stale_txt, archive_file):
+    # An interrupted archive can leave the same ID in both legacy JSON files.
+    # Even a renamed TXT from the old active entry must not become a new library.
+    active = {"id": "shared", "subject": "english", "name": "Study", "file_name": "current", "enabled": True}
+    archived = {
+        **active, "file_name": archive_file, "archived": True, "enabled": False,
+        "archived_at": "2026-01-02T00:00:00Z", "items": items,
+    }
+    _write_json(tmp_path / "library_registry.json", {"libraries": [active]})
+    _write_json(tmp_path / "library_archive.json", {"libraries": [archived]})
+    if stale_txt:
+        (tmp_path / "current.txt").write_text("stale, obsolete", encoding="utf-8")
+    (tmp_path / "unrelated.txt").write_text("other", encoding="utf-8")
+    sources = {path: path.read_bytes() for path in tmp_path.iterdir()}
+
+    db = SQLiteDatabase(tmp_path / "db.sqlite3")
+    repo = LibraryRepository(db)
+    for first_import in (True, False):
+        assert migrate_legacy_data(tmp_path, db)["migrated"] is first_import
+        assert [row["file_name"] for row in repo.read_registry()["libraries"]] == ["unrelated"]
+        assert repo.get_items("unrelated") == ["other"]
+        [saved] = repo.read_archive()["libraries"]
+        assert {key: saved[key] for key in archived} == archived
+        assert all(path.read_bytes() == contents for path, contents in sources.items())
