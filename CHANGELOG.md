@@ -9,6 +9,24 @@
 - 当前生产分支：`deploy/tencent-learningcenter-path`。
 - 当前公网入口：`https://jingsen.cc/learningcenter/`。
 
+## 2026-12-30 归档 19 份上线与运维记录
+
+- 将 11 月 12 日至 12 月 28 日分散在 19 个 PR 的验收和运维记录按发生时间放回对应条目，保留原 PR 链接、版本、备份、数据核对和回退步骤。同期的发布前说明按当时状态保留，实际上线情况以同日验收记录为准。
+- 逐份核对远端末端及其与共同基点的差异。收录 20 节记录，包含 #57 的默认分支切换和 36 条历史分支清单。同步 #59、#79 和 #108 对旧说明的三处修订。
+- 归档合入后再关闭原记录 PR。整理分支前保存完整提交号及恢复副本，逐项核对远端是否变化、是否仍有任务占用。上线观察期内的功能分支继续保留。
+- 仅修改本日志。未改变应用、数据库结构、学习记录或运行配置，无需部署。文档如需回退，经独立 PR 撤销本次归档提交并保留原始记录。
+
+## 2026-12-28 动词首次错答记录与 Word Matching 词库管理上线
+
+- 为保留订正前的答案并让管理员控制配对练习范围，22:18（北京时间）将 [PR #117](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/117)（`39c973c`）和 [PR #118](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/118) 发布到学习中心。生产从 `9115bf5` 升至 `05e61b1d2c79c93ed770c9bb76b86a1d8f7e7995`，与通过 260 项 Python 和 52 项 JavaScript 测试的 `e99df172902e4dd174f08d3fde3b7cf9fb5f86d3` 代码树相同。#116 已关闭，未合并。
+- 重新进入动词练习后，服务器按空保存首次错答和时间，订正仅补记首次改对时间。无历史回填、家长端页面或错题读取接口。旧页面需重新打开，保存失败时应留在当前页面重试。配对词库可启用、停用、归档，恢复后需手动启用。
+- 先在隔离副本演练 v12 → v14。旧数据迁移标记包含绝对路径，首次用临时目录作为来源时触发重复导入并被唯一约束拦截，仅影响临时副本。重新复制数据库并核对生产来源路径的两项标记后演练通过。生产停写后执行 `update_safe.sh`，快照位于 `/www/wwwroot/learningcenter/backups/releases/20261228-221817-2970872`。全量数据清单、词库专项清单及服务器配置比对通过。依赖未变，跳过安装，服务重启后执行健康检查。
+- SQLite 未重复导入旧文件。v13 新增词库状态，原 19 个配对词库均启用且未归档。v14 新增题组和首错两张表。38 张业务表，完整性正常，外键违规为零。对照快照，出题进度、74 个普通词库、635 项 Skills、355 份报告、2,667 条任务、6,399 条任务历史和 46 条积分流水一致。启动时既有归档逻辑重建了 4 个归档词库的 58 条词条内部编号和时间戳，无外键引用。全部 5,265 条词条的归属、内容、规范化内容及顺序一致。
+- 内网与公网健康检查通过。公网动词页面和脚本与发布版本逐字节一致，两套路由均验证错题接口只允许 POST，未登录无法读取配对词库管理数据。管理页、归档列表、Skills、Daily Reports、Todo 和积分接口正常。仅在隔离副本上模拟两种动词形式首次答错、分两次订正和延迟重发，首错和时间保留。配对词库归档、恢复再启用及任务完成、撤销、积分复核通过，未向生产提交测试练习。
+- 回退应经 PR 撤销对应代码，保留最新数据库和新增列、表。旧版会重新显示停用或归档的配对词库，回退前需核对可见性并提示刷新练习页。仅在数据受损时按 `updateNew.md` 停写并保存现状，核对快照后恢复，避免覆盖发布后的真实作答。
+
+- 原始记录见 [PR #119](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/119)。
+
 ## 2026-12-28 整合 Word Matching 词库状态和动词错题记录（未上线）
 
 - 在 [PR #118](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/118) 的工作分支同步已合并的 [PR #117](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/117)（`39c973c`）。保留 v13 的词库状态和 v14 的动词错题，数据库说明统一为版本 14、38 张表。未引入 #116 的管理页面、错题读取接口或浏览器持久化。
@@ -31,6 +49,15 @@
 - 隔离环境通过 257 项 Python、49 项 JavaScript 测试。使用旧版应用创建测试库后原路径升级，验证两种 API 前缀的权限、学生可见性和状态切换。Chromium 桌面及 390px 手机视口验证筛选、归档只读、恢复停用、同名词库独立及开题后归档仍可交卷。修正手机状态和按钮断行后复测通过，SQLite 完整性及外键检查通过。
 - 未部署。发布需按 `updateNew.md` 备份、校验并检查服务健康。回退经 PR 撤销代码，保留最新数据库和新增字段。旧版不会读取这两个状态，回退前须核对停用和归档词库重新可见的影响。
 
+## 2026-12-24 Todo 记忆曲线上线及旧计划补排验收
+
+- [PR #114](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/114) 已通过 GitHub 合并并发布。生产从 `b8fa267` 更新到 `9115bf57f284467b9f52d304dd775578713778f3`，与已测试的 `e640b5d4b04edbb1d48faec5481b8dcc6fac3faa` 仅日志不同。为延长复习周期，7 条进行中的计划补排第 22 天 4 项、第 45 天 7 项。首项安排在 12 月 25 日，没有新增历史逾期。
+- 先用生产库的独立副本验证补排、完成与撤销。14:28:18 停写，按 updateNew.md 运行 update_safe.sh，14:28:27 恢复健康。快照 `backups/releases/20261224-142819-1470036`，旧代码 `backups/todo-curve-code-20261224-142817-HyzLY6`。无依赖变化，迁移返回 `migrated: false`。清单、环境、独立库、SQLite 完整性和外键均通过。重启前核对 37 张表，归档例行刷新 58 条内部元数据和自增序列，4,912 条词条归属、顺序和内容一致。
+- 线上排期后任务总数从 2,569 增至 2,580，原任务和 6,214 条历史记录逐条一致。积分、流水、科目、模板与评语未变。重复访问无重复排期。公网 Chrome 桌面与 WebKit 手机视口验证今日第 2、15、30 天标签及刷新。门户、词库、Skills、报告、家长端鉴权及两段概览响应通过。未在生产库勾选或撤销。
+- 回退需通过撤销 PR 重新发布，保留服务器最新数据。代码回退后已排练习仍在，如需取消，按模板与原始日期核对后仅处理未完成项。
+
+- 原始记录见 [PR #115](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/115)。
+
 ## 2026-12-24 Todo 记忆曲线延长至第 45 天，列表显示复习天数
 
 - 为延长复习周期并区分同名任务，以计划日期为第 1 天，保留第 1、2、4、7、15、30 天，增加第 22、45 天。孩子端待办、逾期、已完成和家长端概览、任务管理、日视图显示「记忆曲线 · 第 N 天」。按原始排期计算，改期或补做不改变天数。
@@ -52,6 +79,17 @@
 - 不再读取旧浏览器的答卷。每组仍为 6 道 Part A、4 道 Part C。新题需要联网，获取失败可重试，已批改的结果在换组失败时保留。回退可通过 PR 撤销改动并按 updateNew.md 发布，保留序号和服务器现有数据。
 - 本机 244 项 Python 和 47 项 JavaScript 测试通过。双进程服务同时处理 32 个请求，全部返回不同的序号。Chrome 与 WebKit 独立会话实测同时打开、刷新、订正后换组、后退和再次进入，6 组共 60 题、72 个动词及对应答案均未重复，另用 260 组验证滚动去重。
 
+## 2026-12-20 MAP 与待办管理第二轮公网验收
+
+- [PR #110](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/110) 经 GitHub 合并，生产提交 `28f2cbe5ee330bdb8d0d5dd0cb9f0c2f02604f6b` 与分支头 `a1198d884afb7b4ab30019ba2600cd89251f2207` 一致，相比测试提交 `fb11847` 仅有日志差异。待办管理沿用 [PR #109](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/109) 版本。独立 F1 目录与会议功能未变。
+- 15:35:36 停写，按 updateNew.md 运行 update_safe.sh，快照 `backups/releases/20261220-153537-99122`，15:35:45 恢复健康。无迁移。141 个数据文件与词库专项清单、环境、SQLite 完整性和外键校验通过。与上次发布一样，58 个归档词条内部编号、时间戳及对应序列发生变化，4,912 个词条的内容、归属和顺序未变，其他 35 张表和家庭会议库相同。隔离副本完成、撤销、积分回退和写前备份通过。
+- 公网 5 份页面及脚本逐字节一致，访客请求管理快照返回 401。Chromium 与 WebKit 登录后分别检查进度、9 个管理视图和 1,282 条任务等完整管理数据，无业务写入。
+- 同机直连公网，Chromium 各 9 组中位数，比第二轮优化前，MAP 目录 2209 → 1265 ms、首题可答 2258 → 1688 ms、待办概览 2104 → 863 ms、完整就绪 2104 → 1090 ms。复访待办概览 1320 → 374 ms、全量 1320 → 1253 ms。首题所需题库压缩字节 76163 → 8361，完整题库仍会后台下载。
+- 未获改善的样本包括 Chromium 模拟卷首题 1719 → 2011 ms、复访 103 → 120 ms，MAP 复访首题 304 → 355 ms。后者较中间版本 1291 ms 已缩短。独立待办接口完整响应 1472 → 1570 ms。WebKit 各 3 组中位数，模拟题库请求 2 → 1 次，首题 4909 → 3267 ms，MAP 突击首题 3612 → 1154 ms。网络与本机负载波动较大，页面结果不能外推为所有终端的提速比例。
+- 如需回退，按需撤销 #110 或先后撤销 #110、#109，通过 PR 合并后沿原流程备份、发布、复测，保留生产数据与环境。
+
+- 原始记录见 [PR #111](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/111)。
+
 ## 2026-12-20 MAP 快速复访与 WebKit 重复下载修正（发布前验证）
 
 - 针对第二轮公网复测中发现的 MAP 复访延迟，优先让进度同步和当前题目就绪，页面继续可见 2 秒后才启动整库离线补全。离开取消尚未开始的后台下载，需要的考点仍直接取题。WebKit 的目录和模拟卷复用了文档发起的同一个请求，避免预载后重复获取。
@@ -72,7 +110,15 @@
 - 测试代码 `d76d538e01fcbcc8a08a3bb80bc40d602f85d380`。Python 243 项和 Node 44 项通过。验证 45 个考点、296 道题与原题库逐条等价，校验清零、延迟响应、异常回退、跨周任务、分段解码及传输中断。Chromium、WebKit 两种宽度共 44 组页面截图在固定时间、同一字体环境及演示数据下像素一致。
 - 未修改数据库、依赖、样式、F1 或会议。合并后按 updateNew.md 备份校验并复测公网。首次概览可能早于管理页全量交互，分别计时。若需回退，提交撤销 PR 并按同一流程发布，保留线上数据及环境配置。
 
-## 2026-12-20 F1 慢连接的脚本加载顺序修复（待合并发布）
+## 2026-12-20 F1 独立发布与公网验收
+
+- [PR #107](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/107) 已合并，合并提交 `f9ba259708cc6dc066c25eadce22c77cd9d98b80` 与分支头 `39c264ed9447ae7418868101fe9dfb77edc16665` 文件一致。与测试提交 `bec139c` 仅有日志差异。核对 GitHub 发布分支后，从该合并提交提取 `static/f1-workshop`，14:46:20 原子切换至新目录。14 份文件中仅入口 HTML 和 workshop.js 变化。主站仍为 `a6fa9f6`，进程未重启，无数据、配置或迁移变更。
+- 公网两份变更文件逐字节一致。健康检查与学习入口跳转后均返回 200。Chromium 默认设置直接访问公网，首次和复访各 1 次，均成功进入模型。首次导航和模型请求均为 HTTP/2，就绪时间 134772 ms，复访 713 ms，104 个零件、单件查看、展开、装回和侧视全部通过。此前两版均未获得成功的 HTTP/2 首访样本，无法计算提速比例。大文件下载仍受网速限制。
+- 如需回退，将独立站点 `current` 原子切回保留的 `a6fa9f6` 版本目录，核对入口及交互。主站和数据库无需回退。
+
+- 原始记录见 [PR #108](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/108)。
+
+## 2026-12-20 F1 慢连接的脚本加载顺序修复（发布前验证）
 
 - [PR #107](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/107) 测试提交 `bec139c33eaaa6c50f1c1a510d30ced3ea903acf`。全站上线前后，公网 Chromium 均复现 F1 在下载模型和环境数据期间缺少必要脚本。独立测试中 `car.js`、`viewer.js`、`workshop.js` 在约 60 秒触发 HTTP/2 协议错误，服务器记录响应体 0 字节。模型即使下载完成，页面也无法进行交互。
 - 先加载所有查看器代码，再同时请求两份大型数据。两份均完成后才构建模型。仍支持直接打开本地 HTML。模型、灯光、材质、零件、视图与按钮逻辑保持不变。
@@ -128,6 +174,18 @@
 - 新增 `/english/verb-forms` 和对应静态资源，同时支持 `/learningcenter` 前缀。无需 AI、数据库变更、数据迁移或新依赖。回退时通过 PR 撤销入口与模块改动，按 `updateNew.md` 安全发布，保留服务器最新数据。
 - 本机 237 项 Python 和 35 项 JavaScript 测试通过。出题测试覆盖 260 个日期，Chrome、WebKit 检查 320 至 1440 像素六档宽度，并在本机服务验证漏填、双空错一空、订正、刷新续答、北京时间跨日和返回原模块。
 
+## 2026-12-14 Learning Todo 性能优化生产发布与复测
+
+- [PR #100](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/100) 经授权合并上线。功能验证提交 `5e4c1671beb3d6a031357cfd55c984174b94c854`，PR 最终提交 `45740f5d247b579b7b76bc84cd78a75091bf5f99`。生产 HEAD 为 GitHub 合并提交 `e4cb5548562413a8628e7b3e7c66672501cdf93d`，已核对双亲、文件树及发布范围。
+- 香港生产服务 22:25:11 开始停写，按 `update_safe.sh` 发布。快照 `/www/wwwroot/learningcenter/backups/releases/20261214-222511-2307134` 含 141 项，原代码备份目录为同级 `todo-speed-code-20261214-222509-9h8dnL`。环境文件、持久数据清单、专项词库校验、两份 SQLite 完整性和外键检查通过。无结构或业务数据迁移。
+- 安全更新脚本成功后，额外的全行比对在 `library_items` 暂停。复核确认差异限于 58 条归档词条的内部编号或时间戳及自增序列，无外键引用这些编号。全部 4,892 条词条按词库、内容、标准化内容及排序逐项相同，其余表逐行一致。确认后启动服务，22:25:35 内网健康检查通过，重启后再次核对业务数据一致。未恢复整库。
+- 公网健康检查通过，孩子端 HTML 与合并版一致。未登录的管理接口返回 401。服务器回环登录验证家长页面、任务数、科目、备份、积分及流水，家长总览接口 5 次中位数 61.4 毫秒。孩子端任务和积分响应在发布前后按 JSON 排序后分别校验一致。
+- 发布前后分别预热一次，再各测 9 次取中位数。公网今日任务 API 从 565.3 降至 127.2 毫秒，缩短 77.5%。服务器回环今日任务从 468.9 降至 46.9 毫秒，积分从 282.5 降至 41.1 毫秒。公网包含网络波动，以上为接口耗时。
+- 在同台服务器的隔离数据库副本上，用 2,453 条任务各测 5 次取中位数。勾选并获取今日状态由 689.9 降至 144.7 毫秒，撤销由 675.3 降至 144.1 毫秒，家长总览服务层准备数据由 850.2 降至 45.0 毫秒。每次写入后均比对重新读取的结果，未在正式库试勾任务。
+- 如需回退，通过 PR 撤销 #100 的代码，按 `updateNew.md` 重新发布，保留线上最新学习记录。后续仍需关注完整备份随数据增长的耗时及归档词条初始化时的内部元数据变化。
+
+- 原始记录见 [PR #101](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/101)。
+
 ## 2026-12-14 Learning Todo 缩短首屏和勾选等待时间
 
 - [功能 PR #100](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/100)，功能验证提交 `5e4c1671beb3d6a031357cfd55c984174b94c854`。
@@ -138,6 +196,16 @@
 - 本机对照发布分支 `525841f`，相同 3,300 条模拟任务、390×844 Chromium、外部字体请求拦截、每次 API 人为增加 100 毫秒延迟，各测 9 轮取中位数。今日列表出现 260 → 140 毫秒，勾选到出现撤销提示 514 → 183 毫秒，撤销到恢复待办 515 → 182 毫秒，家长总览显示任务数 758 → 158 毫秒。以上为隔离测试，尚未上线。
 - 236 项 Python、22 项 JavaScript 测试通过，覆盖快速连点、失败重试、过期积分响应、权限、跨月重复任务、事务回滚和备份恢复。iPhone 视口 WebKit 在字体请求挂起时完成勾选、撤销和家长端编辑检查。
 - 后续需在发布后复核真实网络与数据规模下的耗时。每次写入仍需完整备份，耗时随任务量增长。回退时通过 PR 撤销本次前后端变更，按 `updateNew.md` 发布并保留服务器最新数据。
+
+## 2026-12-07 MAP 知识点总览上线与进度核验
+
+- [功能 PR #98](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/98) 经 GitHub 合并，生产提交从 `6012a0b` 更新到 `525841f5411e2c1115b11ee46ed3831f918671cc`。已核对生产分支、服务器提交、合并结果与已验收的前端文件。
+- 按发布流程停服短暂备份并执行 `update_safe.sh`。发布前快照为 `20261207-004456-3748203`，包含 141 个数据文件。发布后验证 SQLite 完整性、外键、表结构和全部 `app_state` 行，与发布前备份双向一致；词库文件和生产环境配置也已核对。
+- MAP 家庭进度完整保留。共有 275 道原题的作答记录，268 道曾经答对，28 / 45 个知识点完成，当前有 1 道待复练。此次发布无数据迁移。
+- 公网健康检查通过，页面、CSS、JavaScript、题库与已验收版本逐字节一致。正式站浏览器核验 296 道题、45 个知识点，模拟卷每套 25 题、每题 10 分；交卷后核对 0、230、250 分及错题详情，iPhone WebKit 触控作答与刷新续考通过。
+- 回退可通过 PR 撤销 #98 的界面改动，按原备份部署程序发布并保留后续学习数据。
+
+- 原始记录见 [PR #99](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/99)。
 
 ## 2026-12-07 MAP 突击改为可定位的知识点总览
 
@@ -288,7 +356,16 @@
 - 模型、材质、棚拍环境光和 Three.js 随静态页面保存，拆装在浏览器内存中完成。逐件验证 104 个组件可独立移出并回到原坐标，其他组件保持在原位。在 Chrome 验证鼠标点选、视角、缩放复位、整车滑杆、系统筛选和搜索。三种布局均通过 320、390、768、1024、1440 像素宽度检查，断网后直接打开本地 HTML 也可展开整车。
 - 本次仅供本机使用，无数据库迁移或服务端配置变更。公开模型涵盖车身与可见组件，展示分界及运动路径用于观察；DM01 发动机内部没有对应的车队 CAD 数据。若需回退，移除该静态目录并关闭本机预览即可。
 
-## 2026-12-02 Baseball 父子双栏与 Jingsen 的 U11/12 赛季统计（待发布）
+## 2026-12-02 Baseball 父子双栏上线并通过公网验收
+
+- 按用户确认的父子双栏方案发布 [PR #78](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/78)。已测试的功能提交为 `296260451c6493ec9a543533c7980b62db6c793d`，GitHub 合并提交和香港生产服务器运行版本均为 `70482fe88c0955266f4b086ba7bf5e7ce302e05c`。从此前线上版本 `bc8a4a5` 到此次合并仅包含该 PR。
+- 确认待处理对话和活跃生成任务均为零，停写后按 `updateNew.md` 执行 `update_safe.sh`。发布前数据及环境快照为 `backups/releases/20261202-142917-2208668`，旧代码快照为 `backups/releases/baseball-pr78-code-20261202-142916`。依赖未变，幂等迁移返回 `migrated=false`。环境文件及 139 个非数据库文件校验一致。新旧 SQLite 都通过完整性和外键检查，Schema 保持 v12；核对了 36 张表，其中 4,852 条词条按归属、内容及顺序比对。
+- 从公网首页分别以 1440px 桌面导航和 390px 手机栏目卡片进入 [Baseball](https://jingsen.cc/baseball)。验证爸爸的三个产品入口、年度切换、打击／投球／守备、缺项及手机固定赛事列。上海秋季 U12 的 OBP / OPS 为 .750 / 1.250，2026 通算为 .560 / 1.086，历年通算为 .523 / 1.006。公网 HTML 及 7 个静态资源与合并提交逐字节一致。内外网健康检查正常，学习中心、English、Todo 和 Skills 可访问，匿名访问受保护管理接口返回 401。
+- 后续如需回退，经 PR 撤回 #78，再按安全更新流程发布并保留当前家庭数据。发布前快照供故障恢复。
+
+- 原始记录见 [PR #79](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/79)。
+
+## 2026-12-02 Baseball 父子双栏与 Jingsen 的 U11/12 赛季统计（发布前验证）
 
 - 为方便家人从同一入口查看爸爸的作品和 Jingsen 的表现，`/baseball` 沿用主站的字体、米白底和橙红色，桌面并列两栏，手机首屏可以进入两个专区。爸爸专区按 [BaseballMaster 官网](https://baseballmaster.cc/) 更新了比赛记录、视频训练和俱乐部约课工具。
 - 从家庭提供的工作簿整理 13 条打击、12 条投球和 12 条守备记录。2024 仅有全年打击汇总，2025、2026 的赛事可分别查看。选择年份查看年度通算和赛事明细，选择全部年份查看历年通算及各赛季行。捕手专表未导入。静态计数保存在 `static/baseball/season-records.json`，每次从基础计数重算比例、从出局数累加投球局数，并以九局折算 ERA。
@@ -296,6 +373,15 @@
 - 逐项对照附件的计数、日期及缺项，核实 2026 年 AVG .434（33/76）、IP 42.1、ERA 4.89 和 FPCT .959。226 项 Python 测试、22 项 JavaScript 测试通过。使用 Chrome 在 320、390、768、1024、1440 像素验证首页入口、父子导航、60 组年份和分项切换、固定赛事列、键盘操作和数据加载重试。
 - 审查见 [PR #78](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/78)，测试提交与随附验证记录见 PR 说明。
 - 无数据库、Schema、线上配置或上传流程变更。回退时通过 PR 撤回本次页面、静态资产及路由白名单调整，经 GitHub 合并后按 `updateNew.md` 发布。
+
+## 2026-11-25 Gemini 联网检索已部署并通过公网验收
+
+- [PR #75](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/75) 将搜索切换至 `gemini-3.5-flash-lite-search`。功能测试提交 `174ea30ae07a41ec0e5bdb45f952ecaf7c2600c2`，首次部署提交 `837a092a0dab5dbb8cc81b7dde9f30b5f3198038`，快照 `/www/wwwroot/learningcenter/backups/releases/20261125-110852-3924074`。首次公网验收的月球题来源、正文首字为 6.1、7.8 秒。天文图题为 5.2、6.5 秒，原文链接正确，回答提示未核实摄影者。
+- [PR #76](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/76) 补全查询生成要求。测试提交 `60efcf47861d317f2459e8c3665a5e30950d4275`，最终上线提交 `bc8a4a5c8e365a6de716233868fdf3027e834122`，快照 `/www/wwwroot/learningcenter/backups/releases/20261125-111204-3925131`。两次均按 `updateNew.md` 等待活跃生成任务结束并停写备份。环境文件和词库清单通过比对。SQLite 保持 v12，完整性、外键以及 35 张业务表的行数与内容通过核对。既有归档过程重建 58 条归档词条的内部标识，内容及顺序一致。
+- 最终版本使用 390px Chrome 从公网发送两题。月球题在 7.2 秒显示来源、8.8 秒开始显示 DeepSeek 正文。天文图题分别为 5.8 秒和 8.3 秒。NASA 题的标题和摄影者 David Cruz 与原文一致。两题均从生成的引用实际打开 NASA 页面，刷新后来源一致。两轮共四段验收专用对话已清理。健康接口确认 `deepseek-v4.1-flash`，匿名访问聊天工作区返回 401。
+- 两题计时为本次单轮样本。回答质量和速度依赖检索覆盖和网关负载。回退检索模型可通过 PR 逆序撤回 #76 和 #75，按发布流程保留当前家庭数据后重启。归档快照供故障恢复。
+
+- 原始记录见 [PR #77](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/77)。
 
 ## 2026-11-25 学习对话的联网检索保留逐项查证要求
 
@@ -310,6 +396,15 @@
 - 真实 V-API、390px Chrome、隔离数据库下，月球题在发送后 6.0 秒出现来源，7.3 秒开始显示正文。NASA 天文图标题与摄影者题耗时分别为 4.8 秒和 6.4 秒。初测曾返回错误署名，收紧了资料核对和专名转述要求，复测与原文 David Cruz 一致。两题均实际打开 NASA 原文，刷新后的来源保持一致。
 - 226 项 Python 和 17 项 JavaScript 测试通过。覆盖 Gemini 分段和整包返回、出处排序、过滤不安全链接、隐藏思考、未联网、检索截断及停止原因。准确性与响应时间受上游影响。若需回退，通过 PR 撤回本次改动并按 `updateNew.md` 部署，保留现有家庭数据。
 
+## 2026-11-25 学习对话出字与联网来源已上线
+
+- 按家庭反馈改善普通问答的连续显示，并在联网回复生成前展示可打开的来源。发布分支通过 [PR #73](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/73) 合并。测试提交为 `32385e4b4794c17c7667e9ccf469ea4c3626a0eb`，生产服务运行合并提交 `2bfc42c6ad0d300dc138bf7ab9533ccdb8f9811c`。搜索继续使用 `qwen3.5-flash-search`，回答使用 `deepseek-v4.1-flash`。
+- 部署前确认对话与出题任务已空闲，暂停写入，按 `updateNew.md` 保存快照 `/www/wwwroot/learningcenter/backups/releases/20261125-104752-3918278`。SQLite 保持 v12，完整性、外键、35 张原有业务表的行数与业务内容、词库文件清单和环境文件均通过核对。既有归档逻辑重建了 58 条归档词条的内部标识，词条内容和排序核对一致。
+- 公网 390px Chrome 实际发送两道题。普通回答在 2.1 秒显示首字，3.4 秒完成，共观察到 29 次可见文字更新。询问 NASA 月球资料时，10.4 秒显示可点击来源，24.5 秒开始显示回答，25.1 秒完成保存。来源比正文早 14.1 秒出现，刷新后五个最终链接一致。横向布局、退出登录和未解锁时的访问控制通过验证，两段验收专用对话已清理。
+- 公网健康检查正常，聊天脚本和样式与测试提交逐字节一致。单次联网时长受网关和问题影响。若需回退，通过 PR 撤回上述功能、按 `updateNew.md` 重新发布并保留当前家庭数据。快照可供故障恢复。
+
+- 原始记录见 [PR #74](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/74)。
+
 ## 2026-11-25 学习对话连续出字，联网先显示来源
 
 - 普通回复收到首段就显示，后续文字的刷新间隔从 100 毫秒缩短到 32 毫秒。用同一段约两秒的真实回复按原速回放两轮，Chrome 的可见更新从每轮 15 次增加到 33、34 次，两次更新间隔的中位数从 134 毫秒降到 50 毫秒。
@@ -317,11 +412,35 @@
 - 使用真实 V-API 和 390 像素宽的 Chrome 验证。月球问题在发送后 8.7 秒显示来源，15.1 秒开始显示回答，16.3 秒保存完成，刷新后五个来源仍可打开。另一次普通回复 2.2 秒首字、5.5 秒完成。模型和网络耗时会随请求变化。
 - 221 项 Python 和 17 项 JavaScript 测试通过，覆盖流式来源、检索失败与中断、网关整包返回、刷新回看。沿用现有模型和 SQLite v12，无需数据迁移。若需回退，通过 PR 撤回本次代码并按 `updateNew.md` 发布，保留家庭对话。
 
+## 2026-11-25 轮换学习对话的家庭口令
+
+- 按家庭要求更新服务端访问口令并重启服务，已登录设备需重新解锁。生产代码仍为 `e44677f1f6487d38b900474ef1eac8d7522a3f4c`，无数据库迁移。
+- 更新前确认没有正在生成的回复。服务健康检查通过，公网 HTTPS 已验证登录、读取私有工作区和退出。如需再次轮换，在服务端更新家庭口令后重启并复验。
+
+- 原始记录见 [PR #72](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/72)。
+
+## 2026-11-24 对话伙伴起名与回复首段显示优化上线
+
+- [功能 PR #70](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/70) 已在 GitHub 合并并部署。测试提交 `c6abb233824f140ef83f3ced07a0de294fb16ef3`，生产分支和服务器均核对为合并提交 `e44677f1f6487d38b900474ef1eac8d7522a3f4c`。使用家庭口令解锁后可点页顶「给我起名」，已验证线上手机表单与取消操作；线上名字留给家人设置。
+- 按既有流程暂停写入并执行 `update_safe.sh`，发布前快照为 `/www/wwwroot/learningcenter/backups/releases/20261124-154827-3638207`。配置文件逐字节一致，SQLite 维持 v12，外键与完整性校验通过。额外的快照比对首次因只读 URI 的连接方式中断，改用启用 URI 的只读连接后在同一快照上完成校验，再启动服务。
+- 35 张既有业务表通过数据比对。词条按所属词库、正文、规范文本和次序校验；既有归档同步重新生成了 58 个归档词条的内部行号。聊天记录逐行一致。内外健康检查均通过，公网 HTML、JS 及 CSS 与合并版本逐字节一致。回退时通过 PR 撤回功能并保留后续家庭命名设置及问答。
+
+- 原始记录见 [PR #71](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/71)。
+
 ## 2026-11-24 家庭可为对话伙伴起名，缩短联网资料整理（发布前验证）
 
 - 家庭解锁后可在页顶「给我起名」，以后点击名字可修改。各项目、设备和已保存对话共同使用这个称呼。名字参与每轮自我介绍，既有问答正文保留原文。沿用 SQLite 的 `app_state` 保存一项家庭设置，无需迁移。
 - 普通回复收到首段文字后立即显示，后续继续分批排版。联网仍由 `qwen3.5-flash-search` 提供资料，要求简单问题只提取关键事实和链接，复杂提问逐项核实；面向孩子的最终回复仍由当前对话模型完成。
 - 隔离测试库、Chrome、生产网络和真实 V-API 下，同一道 NASA 问题两轮首段从 18.3、22.3 秒变为 20.0、13.7 秒，均保存了 5 个来源。此为小样本，网关耗时会波动。验证跨设备改名、真实模型在同一对话跟随新名字及 320 像素布局。217 项 Python 和 17 项 JavaScript 测试通过。回退可经 PR 撤回本次代码，保留家庭名字和聊天数据。
+
+## 2026-11-24 家庭学习对话上线，公网已验证自动联网和流式回复
+
+- [功能 PR #68](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/68) 在 GitHub 合并。发布前测试提交 `d402017fe765bce19a9ef8d3277343e3a751ef15`，生产分支与服务器均已核对为合并提交 `3046bd08290aee8f7e9511d4226c01a0519f2855`。Learning 首页可进入学习对话。已为家庭配置独立口令。
+- 暂停服务写入后按 `updateNew.md` 执行 `update_safe.sh`。发布前快照为 `/www/wwwroot/learningcenter/backups/releases/20261124-153526-3634493`，包含 SQLite 一致性备份、数据清单和原环境配置。生产依赖文件未变，沿用现有环境。SQLite 从 v10 升至 v12，外键、完整性、词库清单和原有 30 张业务表的行数均通过校验。
+- 逐行比对发现，既有归档同步重新生成了 58 个归档词条的内部行号和时间戳。已核对全部 4,836 个词条的所属词库、内容、规范文本和排序均一致，其余 29 张既有业务表逐行相同。回退功能应通过 PR 撤回代码，保留新增聊天记录；需要数据恢复时以此次快照和 `updateNew.md` 为依据。
+- 重启后内外健康检查均通过，未解锁访问工作区返回 401。公网 Chrome 验证家庭口令登录，在「自动」模式查询 NASA 的月球资料，观察到检索和分段回复，5 个可点击来源随问答保存。刷新后仍能回看，1280 像素桌面和 390 像素手机均无全页横向溢出。
+
+- 原始记录见 [PR #69](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/69)。
 
 ## 2026-11-24 学习对话可自行决定何时联网，也可按次指定（待发布）
 
@@ -349,12 +468,31 @@
 - 213 项 Python、13 项 JavaScript 测试通过。本地 Chrome 使用线上同版 OpenAI SDK 1.10.0 和真实网关完成两轮问答，看到 56 次不同的回答显示状态。另验入口、项目指令、移动归类、刷新、另一设备解锁及 320 至 1440 像素视口。生产反向代理对新页面的流式表现需在获准发布后验收。
 - [PR #68](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/68) 的功能测试提交为 `b1144cdf6393f038d5c0414fb8f17fbc40b791cb`。
 
+## 2026-11-20 G6（1）班新课表上线
+
+- 北京时间 19:54 在香港生产服务器发布 [PR #66](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/66)。发布前提交为 `2174bb722bf248b1f4c529181e8e8113ea48be33`，上线提交为 `8d28ac61d2e087b0b7f13e9c5446047325af500e`，与 GitHub 合并结果相同。Todo 管理页采用确认版 PDF 的九节作息及全周课程，周五第 1 节为 EC。
+- 暂停服务写入后执行 `update_safe.sh`，保留代码快照 `backups/releases/g6-timetable-code-20261120-195447-2308986` 以及数据和配置快照 `backups/releases/20261120-195448-2309022`。本次无新增依赖或数据迁移，持久数据清单、词库备份和配置比对通过。
+- 重启后服务为 active，内外网健康检查通过，公网首页返回 HTTP 200。回退时通过 PR 撤回课表页面改动，按 `updateNew.md` 重新部署，保留线上学习记录。
+- 发布前已将桌面及手机课表逐格比对确认版 PDF。上线后，公网浏览器正常进入 Todo 管理登录页。SSH 复核因连接超时中断；随后家长在系统中查看了新版课表，反馈显示正常。发布记录见 [PR #67](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/67)。
+
+- 原始记录见 [PR #67](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/67)。
+
 ## 2026-11-20 G6（1）班本学期课表更新
 
 - 根据家长核对后的课程表，Todo 管理页更新了 2026 学年第一学期的九节作息和周一至周五的课程，节次按 1 至 9 连排。周五第 1 节为 EC，周一第 3 节同格显示 ENG 和 GEO。数学、语文分别使用 MATH 和 CHN。
 - 在本地 Chrome 中逐格比对确认版 PDF，核验了 1440px 周视图的 9 个时段和 45 个课程格，以及 390px 下五个工作日的切换结果。
 - 本次仅修改静态课表，无数据迁移。下次调课仍需更新页面；回退时通过 PR 撤回课表改动并按 `updateNew.md` 重新部署。
 - 变更见 [PR #66](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/66)，测试提交为 `40327ffda4b17d9992a6ab9791f11b0ccae77cd3`。
+
+## 2026-11-18 Todo 完成状态反馈已上线
+
+- 香港生产服务已从 `d91375022d56134ae0233812d57ef34eb3b25c62` 更新到 [PR #64](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/64) 的合并提交 `2174bb722bf248b1f4c529181e8e8113ea48be33`。功能测试提交为 `10c8944d8eb739dafd5c8ee2836ae6797bbcf32d`。
+- 停止写入后运行 `update_safe.sh`，数据清单、词库专项清单和环境配置校验通过，幂等迁移返回 `migrated=false`。两份 SQLite 的完整性校验通过，外键异常均为 0。服务重启后为 active，内部和公网健康检查通过，公网首页返回 HTTP 200。
+- 21:15（北京时间）在本机 Microsoft Edge 登录的公网管理页，用专用单次任务实点「标为完成」和「取消完成」。行内和提示框均显示「正在保存」，行内按钮暂时禁用。保存成功后同一行分别显示「已完成」和「待完成」，搜索条件保留。访问日志确认两次操作各发出一次 POST，均返回 200，两次操作之后均未触发全量读取。
+- 验收任务 `PR64` 已撤销完成并作废，奖励为零。生产任务列表已恢复正常显示，作废历史保留。上次公布的 45 ms 是本地对照值，本轮未测公网点击延迟。
+- 发布快照在 `/www/wwwroot/learningcenter/backups/releases/20261118-211405-1635770`，发布前代码和数据副本在同级的 `todo-feedback-code-20261118-lubYVu`。需要回退时通过 PR 撤回功能代码，按原流程部署，保留最新业务数据。
+
+- 原始记录见 [PR #65](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/65)。
 
 ## 2026-11-18 Todo 管理页完成状态反馈提速
 
@@ -364,6 +502,16 @@
 - 206 项 Python 和 13 项 JavaScript 测试通过。Edge 验证了完成、撤销、失败恢复、重试、状态筛选和关联视图更新。沿用原有任务备份和存储格式，无需迁移；回退时撤回本次代码并按现有流程部署。
 - 变更见 [PR #64](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/64)，测试提交为 `10c8944d8eb739dafd5c8ee2836ae6797bbcf32d`。
 
+## 2026-11-13：Todo 科目配色上线
+
+- [PR #62](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/62) 经 GitHub 合并并上线。生产提交为 `d91375022d56134ae0233812d57ef34eb3b25c62`，与评审分支末端文件一致。测试提交 `19e98eb111776c6bbbb423887d8d7b60088cfea9` 通过 205 项 Python 和 13 项 JavaScript 测试。
+- 按 `update_safe.sh` 备份、校验并重启服务，10:50:41（北京时间）健康检查通过。没有新增数据迁移。140 个既有数据文件、两份 SQLite 的业务内容和服务器配置通过发布前后比对，SQLite 完整性和外键检查通过。数据快照为 `20261113-105034-3944233`，旧代码快照为 `todo-subject-colors-code-20261113-105032-3944170`。
+- 线上地理和棒球练习已有保存颜色，因此通过现有科目更新接口将地理从 `#6B7286` 改为湖青 `#007F88`，棒球练习从 `#DDAF27` 改为莓紫 `#9D3879`。科目 ID、启用状态及其他科目逐项核对。公网 Admin 与学生页 HTML 均和发布文件一致。
+- Chrome 390px 在公网验证新增科目的 13 种预设、推荐色、自定义颜色，以及科目管理和任务表单中的地理、棒球练习新颜色。学生端当日有地理任务，实际标签已显示湖青。棒球练习当日无可见任务，在生产数据库快照副本中验证学生接口返回莓紫。新增科目保存也在快照副本验证。
+- 发布前提交为 `5218a8ace23e16134db60a1fba6220c26fffe890`。回退应用时通过发布 PR 撤回本次代码并按原流程重新部署，保留数据库；如需同时还原两项配色，在科目管理中分别保存上述原色即可。
+
+- 原始记录见 [PR #63](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/63)。
+
 ## 2026-11-13：Todo 科目分类可选配色
 
 - 科目管理新增 13 种预设颜色和自定义颜色。新增时优先推荐使用较少的颜色，已有科目可点「改颜色」，保存后管理端和学生端任务标签同步显示。
@@ -371,6 +519,15 @@
 - 自动配色在读取时生效，无数据库迁移和批量数据写入。手动改色沿用现有科目更新接口。回退时通过发布 PR 撤回本次代码并按 `updateNew.md` 重新部署，保留任务及手动保存的科目配色。
 - 205 项 Python 和 13 项 JavaScript 测试通过。Chrome 在 320、390 和 1440px 验证新增科目、推荐色、重复名称提示、预设和自定义颜色、旧科目改色、刷新持久化与学生标签同步。使用本地临时数据库验证。
 - 变更见 [PR #62](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/62)，测试提交为 `19e98eb111776c6bbbb423887d8d7b60088cfea9`。合并后按发布流程上线。
+
+## 2026-11-13：Word Matching 双栏作答已上线
+
+- [PR #60](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/60) 经 GitHub 合并并发布。生产提交 `5218a8ace23e16134db60a1fba6220c26fffe890` 与发布分支一致，学生端页面与测试提交 `48a5c2f30d236bd5ae50e29ced9720fed597faa6` 一致。发布前 204 项 Python 和 13 项 JavaScript 测试通过。
+- 按 `updateNew.md` 停止写入并执行 `update_safe.sh`。数据及配置快照为 `backups/releases/20261113-101936-3936464`，发布前代码快照为 `backups/releases/word-bank-layout-code-20261113-101935-3936410`。配置和 140 个非数据库文件与快照一致，两个 SQLite 库通过完整性、外键及业务数据核对，主库仍为 Schema 10，原有 4 个 Word Matching 词库和 4 次练习保留。
+- 服务于北京时间 10:19:36 暂停，10:19:45 恢复健康。内外网健康检查、门户、学生 Todo 和 Word Matching 历史报告接口均通过。公网 Edge 核对页面与发布提交一致、实际词库列表可加载，并用模拟题目验证 1440px、390px 双栏布局、右侧独立滚动、已填写标记和编辑后清除，以及 834px 在关闭词库时的单栏布局。验收未写入生产练习。
+- 发布前生产提交为 `7e2c8ad5801b6d1f7022c73f17436a6db0c42c2a`。本次无需数据迁移。若需回退，通过发布 PR 撤回学生端页面改动，并按现有流程重新部署，保留数据及配置。
+
+- 原始记录见 [PR #61](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/61)。
 
 ## 2026-11-13：Word Matching 备选词与作答区并排显示
 
@@ -380,13 +537,86 @@
 - 本次仅修改学生端页面，无数据迁移。回退时通过发布 PR 撤回该页面改动并按 `updateNew.md` 重新部署。
 - 变更见 [PR #60](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/60)，测试提交为 `48a5c2f30d236bd5ae50e29ced9720fed597faa6`。
 
+## 2026-11-13：Word Matching 备选单词开关已上线
+
+- [PR #58](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/58) 的 GitHub 合并提交 `7e2c8ad5801b6d1f7022c73f17436a6db0c42c2a` 已部署，与发布分支一致。同批带入 [PR #56](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/56) 的发布文档。测试提交 `2c9c80bdb568e496dd669398e96173eb6aeee22b` 的应用文件与合并结果一致，发布前复跑 204 项 Python 和 13 项 JavaScript 测试通过。
+- 生产 SSH 验证通过，按 `updateNew.md` 暂停写入并执行 `update_safe.sh`。数据及配置快照位于 `backups/releases/20261113-100339-3932355`，旧代码快照位于 `backups/releases/word-bank-code-20261113-100338-3932285`。主库由 Schema 9 升至 10，现有 4 个 Word Matching 词库的开关均默认关闭，2 次已有练习保留。两份 SQLite 均通过完整性、外键及业务数据对比，配置和 140 个非数据库文件与备份一致。
+- 服务于北京时间 10:03:39 暂停，10:03:47 恢复健康。内外网健康检查、门户、学生 Todo、Word Matching 词库和历史报告接口均通过。Chrome 在公网验证了后台登录保护、词库开关默认关闭、学生端词库列表和两份页面文件与合并提交一致。在隔离环境用 390px Chrome 验证保存开关、按字母显示备选词、手动拼写获 6/6，以及关闭后下一轮隐藏词表。验收写入均在隔离环境完成。
+- 发布前生产提交为 `748065325117df8d04e890ee7e867bc3f8e98fb0`。需要回退时通过发布 PR 撤回应用改动并按 `updateNew.md` 重新部署，保留 SQLite 与新增列。旧版回退期间暂停在旧后台编辑 Word Matching 词库，以保留新版的显示设置。
+
+- 原始记录见 [PR #59](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/59)。
+
 ## 2026-11-13：Word Matching 词库可显示备选单词
 
 - 后台编辑词库时可勾选「Show Word Bank」，让学生在答题时参考本轮单词。单词按字母顺序显示在题目上方，学生仍按释义手动填写。设置按词库保存，默认关闭，修改后从下一轮练习生效。
 - SQLite Schema v10 为 `word_matching_banks` 增加默认关闭的字段，保留已有词库和练习快照。关闭时开题接口不返回备选词。上线前按 `updateNew.md` 备份和验证，回退时通过发布 PR 撤回应用代码并重新部署，保留数据库及新增列。
 - 204 项 Python 测试通过，覆盖旧库迁移、每组词库独立设置、保存和关闭、已开题练习的批改。后台及学生页脚本通过开关交互检查，6 项现有 JavaScript 测试通过。本地浏览器运行受环境限制，页面布局及线上运行待发布时确认。
 
-- 变更见 [PR #58](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/58)，测试提交为 `2c9c80bdb568e496dd669398e96173eb6aeee22b`。部署及页面实机验收待完成，当前执行环境的 SSH 连接受到权限限制。
+- 变更见 [PR #58](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/58)，测试提交为 `2c9c80bdb568e496dd669398e96173eb6aeee22b`。部署与线上验收见上方上线记录。
+
+## 2026-11-12：GitHub 默认分支切换到发布分支
+
+- 仓库所有者把 GitHub 默认分支从 `main` 改为 `deploy/tencent-learningcenter-path`。仓库首页、默认克隆和新建 PR 的默认目标现在都指向正在维护的分支。
+- 对照切换前后的远端引用，只有默认指针 `HEAD` 改变，所有分支和回滚标签的提交均一致。发布分支仍指向 `809ffd7bcc9e6e29b6196eb2da8ddc91eec745cc`。开放的 #55 和 #57 仍以该分支为目标。
+- 部署脚本仍明确指定发布分支。本次无需部署或迁移。公网首页和健康接口返回 HTTP 200，健康状态为 `healthy`。公网英语和 Todo 页面与发布分支的静态文件逐字节一致。
+- 如需回退，由仓库管理员在 GitHub Settings 的 Default branch 中重新选择 `main`，然后复查远端 `HEAD` 和公网健康。
+
+## 2026-11-12：清理 36 条已归档的远端分支
+
+- 为减少 GitHub 分支列表中的历史条目，移除 20 条已通过 PR 合入发布分支的工作分支、6 条提交已在发布历史中且已补录的旧分支，以及 10 条发布记录已由 [PR #56](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/56) 归档的文档分支。远端分支由 58 条减至 23 条，其中包含本次记录 PR 的工作分支。
+- 删除前逐一核对分支末端、合并或归档证据，并检查开放 PR 和本地上游。批量删除时仅接受已核对的分支提交。剩余分支包括 18 条有本地分支跟踪的上游、2 条开放 PR 的分支和 3 条长期分支。
+- 删除后重新对照全部远端引用，确认默认分支 `main`、发布分支 `deploy/tencent-learningcenter-path`（`809ffd7bcc9e6e29b6196eb2da8ddc91eec745cc`）、回滚标签和 #55 的分支均保持原提交。公网首页返回 HTTP 200，健康检查返回 `healthy`。无需部署或数据迁移。
+- 恢复前确认远端分支名仍空闲，再用下表中的原提交重建同名分支。已验证备份可恢复全部 36 个分支末端。若分支名已被重新使用，先核对新分支的用途。
+
+| 远端分支 | 相关 PR | 删除前提交 |
+| --- | --- | --- |
+| `codex/backfill-family-meeting` | [#4](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/4) | `2a16d02684a297eece7fc8442a7100f3d044742b` |
+| `codex/baseball-production-20261106` | [#16](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/16) | `20ed8eaed221edc2b907865fe9d9a02cb8b8f592` |
+| `codex/baseball-release-record-20261106` | [#15](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/15) | `7e0797908c1e0d0fe3f3d720a882662c13e928eb` |
+| `codex/factorization-week2` | [#5](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/5) | `c53dec9422307e733a954ae0f47b59cdbfeb2ad4` |
+| `codex/family-meeting-host-guide` | [#21](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/21) | `e1687aff9c5068a6d6620112718f94d6b8775e15` |
+| `codex/family-meeting-mobile-save` | [#19](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/19) | `89a98ee803eff6e2ee8b677d747635a15a6f81af` |
+| `codex/family-meeting-opening-art` | [#25](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/25) | `7050c7986dd24dda5bf6d00cbb004f6839099bdd` |
+| `codex/family-meeting-opening-brief` | [#23](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/23) | `27e03c921bd76d98a1c90f7adc3117b6beb66e5c` |
+| `codex/math-factorization` | [#2](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/2) | `29e790da5dc7afd3ed611de94b53fd8ad83ef69b` |
+| `codex/production-pr-policy` | [#9](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/9) | `e6249290856acdc9dd755fc9a809e859ca3d1aa0` |
+| `codex/reading-feedback-cards` | [#8](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/8) | `9181e9f8c7bd3d8939b71a43dbca5e39f6f12c5a` |
+| `codex/reading-reader-release-record-20261106` | [#14](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/14) | `2a7441ef646569c8ba67b84a7162598e2cdd0d89` |
+| `codex/reading-speed-release-record-20261106` | [#18](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/18) | `c8aa87f6fb58e8b4c2025818de9dbd0deec7befd` |
+| `codex/reading17-release-record-20261106` | [#11](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/11) | `df753cb45d2440555e3a98af7ac53c50d4aaa9a8` |
+| `codex/reconcile-release-docs-20261112` | [#56](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/56) | `2046812328ee9e0e0bdc2174ad144903bef34d78` |
+| `codex/record-cloze-length-rollout` | [#43](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/43) | `aa153045985feb3ace09881e98d3a23ee9b093fc` |
+| `codex/record-cloze-slots-rollout` | [#49](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/49) | `e30189cfba97956b993bca6e6af223e2ef0bf96f` |
+| `codex/record-deepseek-flash-rollout` | [#41](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/41) | `15f25ee455c1dd76876162729d61e77637b05e57` |
+| `codex/record-family-meeting-art-rollout` | [#26](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/26) | `44bfbc66ac762594e96c53f3e9a5eaf85e39fe27` |
+| `codex/record-family-meeting-guide-rollout` | [#22](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/22) | `4316cebf447f1b6c5864f614ac498da172b5c44b` |
+| `codex/record-family-meeting-mobile-rollout` | [#20](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/20) | `b8d5f228af5f67f595ca57a336826232696e8528` |
+| `codex/record-family-meeting-opening-rollout` | [#24](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/24) | `0d143b1f8cb43ce050c320e8e295fd72b3bc8541` |
+| `codex/record-family-schedule-recurrence-rollout` | [#47](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/47) | `463334871e84d06d6405c4aa38ec57b562bf7245` |
+| `codex/record-family-schedule-rollout` | [#45](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/45) | `48fb850d9caec6f0ee11429bb6074b3f2c10b1d1` |
+| `codex/record-initial-cloze-direct-rollout` | [#39](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/39) | `a74797ab4e56fcf201e0f9fa5ef565441013ff07` |
+| `codex/record-initial-cloze-luna-rollout` | [#37](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/37) | `c547a3604f493fe6c07f7d38538fccc6d89db204` |
+| `codex/record-initial-cloze-rollout` | [#34](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/34) | `88e86ca7b4e5fd383492335d673709f227a397d5` |
+| `codex/record-production-key-rotation` | [#35](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/35) | `bcd648ae31ed5e7a5e3f79adc93c3341d4a7ec62` |
+| `codex/record-todo-memory-curve-rollout` | [#53](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/53) | `11a3ac1099752be28d1e9e171088691d7cbdfe8d` |
+| `codex/record-word-matching-rollout` | [#28](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/28) | `2525d0073fda955e78f3ce997ad1422cb8d9aae7` |
+| `codex/record-word-matching-spelling-rollout` | [#30](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/30) | `9fb123932d563692956d7867cbe51bbd2e07ca8d` |
+| `codex/record-word-matching-toolbar-rollout` | [#32](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/32) | `6b142173c8eb6f91a5d4067afc09c948eb643ea7` |
+| `codex/shoedog-english-questions` | [#7](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/7) | `e76c5b40bcf06eec9efe35cc05147ece7286532f` |
+| `codex/shoedog-preparation-release` | [#6](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/6) | `41df06f1a59541eebc97102473731bc995262f06` |
+| `codex/todo-memory-curve` | [#52](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/52) | `861bc1f513c23dd5cfa5a7475e324ac64eff95fa` |
+| `codex/todo-semester-timetable` | [#54](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/54) | `a01053092a93f5855834e2c2062d5fa8f724f57c` |
+
+- 原始记录见 [PR #57](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/57)。
+
+## 2026-11-12：Todo 本学期课表已上线
+
+- [PR #54](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/54) 经 GitHub 合并并发布。生产提交为 `748065325117df8d04e890ee7e867bc3f8e98fb0`，与评审分支的文件一致。课表测试提交为 `3d24c1644cc2fa63ee6bfb5264c7eeeaecdc20ba`，202 项 Python 测试和 13 项 JavaScript 测试通过。
+- 按 `updateNew.md` 停止服务写入并执行 `update_safe.sh`。数据和配置快照位于 `backups/releases/20261112-120002-3613043`，发布前代码快照位于 `backups/releases/todo-semester-timetable-code-20261112-120000-3612939`。配置和 140 个非数据库文件与快照一致，两份 SQLite 数据库通过完整性、外键和业务数据核对，主库 Schema 仍为 9，1,941 项 Todo、35 条重复模板和 34 条积分流水保留。
+- 服务于北京时间 12:00:02 开始停止写入，12:00:10 恢复健康。内网与公网健康检查、门户和孩子端 Todo 均通过。公网 Chrome 验证了后台登录保护、线上 HTML 与发布提交一致、1440px 周课表、390px 星期切换、39 节课与 9 个节次，以及原有任务管理、概览接口和家庭日程入口。
+- 发布前提交为 `93c36f1d60fff84c7aec19bf413606525bffc5a8`。课表随页面发布，换学期需更新页面内容。需要回退时通过发布 PR 撤回页面改动，按标准流程重新部署并保留服务器数据与配置。
+
+- 原始记录见 [PR #55](https://github.com/chending0418-ship-it/Jingsen-LearningCenter/pull/55)。
 
 ## 2026-11-12：Todo 管理新增本学期课表
 
