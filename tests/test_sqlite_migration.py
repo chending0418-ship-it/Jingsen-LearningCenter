@@ -1,14 +1,23 @@
 import json
+import os
 import sqlite3
+import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
+import pytest
+
+from config import config
 from database import (
     LibraryRepository,
+    ModelSettingsRepository,
     ReportRepository,
     SQLiteDatabase,
     SkillsRepository,
     TodoRepository,
     migrate_legacy_data,
+    migrate_todo_legacy_data,
 )
 
 
@@ -146,3 +155,148 @@ def test_schema_v4_preserves_existing_reading_sessions_and_defaults_focus(tmp_pa
         assert connection.execute(
             "SELECT COUNT(*) FROM schema_migrations WHERE version=4"
         ).fetchone()[0] == 1
+
+
+def _mark_main(db, root):
+    with db.transaction() as conn:
+        conn.execute("INSERT INTO app_state VALUES (?, '1', '2026-01-01')",
+                     (f"legacy_migrated:{root.resolve()}",))
+
+
+def test_resume_only_empty_todo_at_original_location(tmp_path):
+    db = SQLiteDatabase(tmp_path / "db.sqlite3")
+    _mark_main(db, tmp_path)
+    (tmp_path / "report_history.json").write_text("{broken", encoding="utf-8")
+    reports = [{"id": "todo", "summary": "original"}]
+    _write_json(tmp_path / "learning-todo/reports.json", {"reports": reports})
+    result = migrate_legacy_data(tmp_path, db)
+    assert (result["status"], result["todo_status"]) == ("already_migrated", "imported")
+    assert TodoRepository(db).read_reports()["reports"] == reports
+    with db.read() as conn:
+        assert conn.execute("SELECT updated_at FROM app_state WHERE key GLOB 'legacy_migrated:*'").fetchone()[0] == "2026-01-01"
+
+
+def test_resume_main_after_independent_todo_import_preserves_ledger(tmp_path):
+    db = SQLiteDatabase(tmp_path / "db.sqlite3")
+    todo = tmp_path / "learning-todo"
+    ledger = [{"id": "saved", "points": 7, "purpose": "reward", "type": "spend"}]
+    _write_json(todo / "points-ledger.json", {"transactions": ledger})
+    assert migrate_todo_legacy_data(todo, db)["todo_migrated"]
+    _write_json(todo / "points-ledger.json", {"transactions": []})
+    (tmp_path / "words.txt").write_text("sample", encoding="utf-8")
+    result = migrate_legacy_data(tmp_path, db)
+    assert (result["status"], result["todo_status"]) == ("imported", "already_migrated")
+    assert LibraryRepository(db).get_items("words") == ["sample"]
+    assert TodoRepository(db).read_ledger()["transactions"] == ledger
+
+
+def test_main_marker_cannot_authorize_replacing_existing_todo(tmp_path):
+    db = SQLiteDatabase(tmp_path / "db.sqlite3")
+    _mark_main(db, tmp_path)
+    saved = [{"id": "saved", "summary": "new"}]
+    TodoRepository(db).replace_reports({"reports": saved})
+    _write_json(tmp_path / "learning-todo/reports.json", {"reports": []})
+    assert migrate_legacy_data(tmp_path, db)["todo_status"] == "protected_existing_data"
+    assert TodoRepository(db).read_reports()["reports"] == saved
+
+
+def test_failed_todo_import_rolls_back_both_scopes_and_can_retry(tmp_path):
+    db = SQLiteDatabase(tmp_path / "db.sqlite3")
+    (tmp_path / "words.txt").write_text("sample", encoding="utf-8")
+    todo = tmp_path / "learning-todo"
+    _write_json(todo / "reports.json", {"reports": [{"id": "todo"}]})
+    ledger = todo / "points-ledger.json"
+    ledger.write_text("{broken", encoding="utf-8")
+    with pytest.raises(ValueError):
+        migrate_legacy_data(tmp_path, db)
+    with db.read() as conn:
+        for table in ("libraries", "library_items", "todo_reports", "data_migration_sources", "app_state"):
+            assert conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0] == 0
+    _write_json(ledger, {"transactions": []})
+    result = migrate_legacy_data(tmp_path, db)
+    assert result["migrated"] and result["todo_migrated"]
+    assert LibraryRepository(db).get_items("words") == ["sample"]
+    assert TodoRepository(db).read_reports()["reports"] == [{"id": "todo"}]
+
+
+@pytest.mark.parametrize("explicit_root", [False, True])
+def test_shared_database_uses_configured_sources_on_first_import(tmp_path, monkeypatch, explicit_root):
+    root, todo, model = tmp_path / "data", tmp_path / "tasks", tmp_path / "config/model.json"
+    monkeypatch.setattr(config, "DATA_DIR", str(root))
+    monkeypatch.setattr(config, "TODO_DATA_DIR", str(todo))
+    monkeypatch.setattr(config, "MODEL_SETTINGS_FILE", str(model))
+    db = SQLiteDatabase(tmp_path / "shared.sqlite3")
+    monkeypatch.setenv("SQLITE_DATABASE_PATH", str(db.path))
+    _write_json(model, {"selected_model": "configured"})
+    _write_json(root / "model-settings.json", {"selected_model": "obsolete"})
+    _write_json(root / "learning-todo/reports.json", {"reports": [{"id": "obsolete"}]})
+    _write_json(todo / "reports.json", {"reports": [{"id": "valid"}]})
+    result = migrate_legacy_data(root if explicit_root else None, db)
+    assert result["migrated"] and result["todo_migrated"]
+    assert ModelSettingsRepository(db).read()["selected_model"] == "configured"
+    assert TodoRepository(db).read_reports()["reports"] == [{"id": "valid"}]
+
+
+@pytest.mark.parametrize("name, kind", [
+    ("chinese_conjunctions", "conj_fill"), ("chinese_idioms", "idiom_fill"), ("chinese_words", "word_discrim")
+])
+def test_first_txt_import_retains_legacy_chinese_types(tmp_path, name, kind):
+    db = SQLiteDatabase(tmp_path / "db.sqlite3")
+    (tmp_path / f"{name}.txt").write_text("甲，乙", encoding="utf-8")
+    migrate_legacy_data(tmp_path, db)
+    repo = LibraryRepository(db)
+    assert repo.read_registry()["libraries"][0]["library_type"] == kind
+    assert repo.get_items(name) == ["甲", "乙"]
+
+
+def test_progress_without_marker_blocks_import_and_stops_strict_cli(tmp_path):
+    db = SQLiteDatabase(tmp_path / "db.sqlite3")
+    with db.transaction() as conn:
+        conn.execute("INSERT INTO app_state VALUES ('map_progress', 'saved', '2026-01-01')")
+    script = Path(__file__).resolve().parents[1] / "scripts/migrate_to_sqlite.py"
+    result = subprocess.run(
+        [sys.executable, "-B", str(script), "--require-safe-import"],
+        cwd=tmp_path, env={**os.environ, "SQLITE_DATABASE_PATH": str(db.path)},
+        capture_output=True, text=True, timeout=30,
+    )
+    assert result.returncode != 0
+    receipt = json.loads(result.stdout)
+    assert receipt["todo_status"] == receipt["status"] == "protected_existing_data"
+    with db.read() as conn:
+        assert [tuple(r) for r in conn.execute("SELECT * FROM app_state")] == [
+            ("map_progress", "saved", "2026-01-01")
+        ]
+        assert conn.execute("SELECT count(*) FROM data_migration_sources").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("missing", ["main", "todo"])
+def test_missing_marker_with_old_receipts_does_not_resurrect_deleted_rows(tmp_path, missing):
+    db = SQLiteDatabase(tmp_path / "db.sqlite3")
+    todo = tmp_path / "learning-todo"
+    _write_json(tmp_path / "report_history.json", {"reports": []})
+    _write_json(todo / "reports.json", {"reports": []})
+    migrate_legacy_data(tmp_path, db)
+    with db.transaction() as conn:
+        prefix = "legacy_migrated:" if missing == "main" else "todo_legacy_migrated:"
+        conn.execute("DELETE FROM app_state WHERE key GLOB ?", (prefix + "*",))
+        receipts = [tuple(r) for r in conn.execute("SELECT * FROM data_migration_sources ORDER BY 1")]
+    _write_json(tmp_path / "report_history.json", {"reports": [{"id": "old", "module": "test"}]})
+    _write_json(todo / "reports.json", {"reports": [{"id": "old"}]})
+    result = migrate_legacy_data(tmp_path, db)
+    assert result["status" if missing == "main" else "todo_status"] == "protected_existing_data"
+    with db.read() as conn:
+        assert [tuple(r) for r in conn.execute("SELECT * FROM data_migration_sources ORDER BY 1")] == receipts
+        assert conn.execute("SELECT count(*) FROM app_state").fetchone()[0] == 1
+        assert conn.execute("SELECT count(*) FROM practice_reports").fetchone()[0] == 0
+        assert conn.execute("SELECT count(*) FROM todo_reports").fetchone()[0] == 0
+
+
+def test_unrecognized_marker_value_blocks_automatic_import(tmp_path):
+    db = SQLiteDatabase(tmp_path / "db.sqlite3")
+    _mark_main(db, tmp_path)
+    with db.transaction() as conn:
+        conn.execute("UPDATE app_state SET value='unknown'")
+    result = migrate_legacy_data(tmp_path, db)
+    assert result["status"] == result["todo_status"] == "protected_existing_data"
+    with db.read() as conn:
+        assert [r[0] for r in conn.execute("SELECT value FROM app_state")] == ["unknown"]

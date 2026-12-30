@@ -18,7 +18,7 @@
 - Math 已加入因式分解专项：每轮固定 10 题（3 道基础 + 5 道进阶 + 2 道挑战，建议约 17 分钟），参考七年级《因式分解大赛（2）》覆盖十字相乘、负首项、多字母、分数配方、相反括号、整体换元与连续公式；原卷含 n 的指数题改用具体整数指数，提供点击式数学键盘、可选草稿、逐级提示、首次答案自动批改和刷新恢复。题目通过规则生成，支持 x、y、a、b、m 和数字分数，使用精确有理数多项式运算检查等价和分解完整性，不调用 AI。
 - `/admin/learningcenter/math` 可查看数学训练历史、正确率、独立答对数、错题、首次答案、参考答案、推导草稿及提示次数。数学记录独立存入 `math_sessions` / `math_session_questions`，不接入英语 Daily Reports。
 
-当前版本以 `data/learning-center.sqlite3` 为统一持久化数据库。旧 JSON/TXT 数据会通过幂等迁移导入并继续作为部署备份来源保留。当前 Schema 版本为 `13`，详细字段见 [`SQLITE_DATABASE_SCHEMA.md`](SQLITE_DATABASE_SCHEMA.md)。
+学习数据默认保存在 `data/learning-center.sqlite3`。旧 JSON/TXT 保留作首次导入和历史核对用。当前 Schema 版本、表数及字段以 [SQLite 数据库结构说明](SQLITE_DATABASE_SCHEMA.md) 为准。
 
 重要功能里程碑、线上部署基线和故障恢复记录见 [`CHANGELOG.md`](CHANGELOG.md)。
 
@@ -68,7 +68,7 @@
 
 实际完成：
 
-- Skills 数据已拆分存储在 `data/skills/`，不是单个 `skills_registry.json`。
+- Skills 当前内容保存在 SQLite，`data/skills/` 保留旧版分模块导入文件。
 - `MAP Language Arts` Skills 已导入：`data/skills/map_language_arts.json`。
 - 当前数量：`342` 条 Language Arts Skills。
 - 前端读取 Skills Tree：`Grade -> Topic -> Skill -> Detail`。
@@ -260,7 +260,7 @@ Grade 6 | Grammar and mechanics | Spelling | Learn to spell words with prefixes:
 
 ## 本地持久化数据
 
-生产数据主要在 `data/`：
+以下为默认存储位置。使用自定义路径时，需另行核对和备份外置数据。
 
 ```text
 data/learning-center.sqlite3   # 统一数据库：词库、Skills、报告、Todo、异步生成任务等
@@ -269,11 +269,15 @@ data/library_archive.json      # 旧归档词库数据及迁移/部署备份来�
 data/*.txt                     # 旧活动词库内容及迁移来源
 data/report_history.json       # 旧报告迁移来源
 data/skills/*.json             # Skills 种子与旧数据迁移来源
+data/learning-todo/            # 旧任务、积分迁移来源和 Todo 备份
+data/model-settings.json       # 旧模型选择迁移来源
 data/gallery-assets/*          # Gallery 上传的原始图片，由全量 data 快照保护
 data/reading-books/<book-id>/  # Book Reading 的原始 PDF 与可选封面
 ```
 
-SQLite Schema 由 `database/sqlite.py` 定义；应用启动和 `scripts/migrate_to_sqlite.py` 会幂等应用 Schema 版本并迁移尚未导入的旧数据。部署时必须完整保留服务器上的 `data/`，不要用本地 `data/` 覆盖线上数据。
+应用启动和 `scripts/migrate_to_sqlite.py` 会检查数据库结构。单独导入 `main` 或路由模块不会触发旧文件迁移。主数据和 Todo 首次导入在同一个事务中完成。已经迁移过的库改换目录后沿用原标记，不会重新读取旧文件覆盖记录。
+
+缺少标记的非空库会跳过旧数据导入并告警。历史上只完成一部分迁移的库，仅在原目录且缺失部分的目标为空时允许补导。不要删除标记来重跑迁移。部署前保护整个服务器 `data/`、`.env` 和运行日志，按[安全更新步骤](updateNew.md)核对迁移状态和学习记录。
 
 ---
 
@@ -486,11 +490,11 @@ python3 -m uvicorn main:app --host 127.0.0.1 --port 8000
 - 保留线上 `.env`
 - 不覆盖线上词库和 Skills 数据
 - 使用 `www` 用户执行 git，避免 `dubious ownership`
-- 运行 `scripts/migrate_to_sqlite.py`，幂等升级到 SQLite Schema v5
+- 通过新版更新脚本运行 `scripts/migrate_to_sqlite.py --require-safe-import`，遇到保护状态先停下核查
 - 运行 `scripts/validate_persistent_data.py` 并确认 SQLite 完整性
 - 更新完成后重启或平滑重载 Gunicorn，再检查 `/health` 和异步 generation-jobs API
 
-仓库内的 `update_safe.sh` 已包含数据快照、代码同步、依赖更新、SQLite 迁移、持久数据校验和更新前健康检查；脚本成功后仍需重载应用进程，才能让 worker 使用新代码。
+首次取消跟踪 `server.log` 时须在同步前停写，从已获准的合并提交提取新版 `update_safe.sh` 在仓库外执行。脚本会备份并核对原有日志。详见 [安全更新步骤](updateNew.md)。
 
 
 ### Shoe Dog：12 节课预习
@@ -501,7 +505,7 @@ python3 -m uvicorn main:app --host 127.0.0.1 --port 8000
 - 每课独立保存为一个预习 session，可任意顺序逐题提交，立即查看自己的回答、英文参考标答、理解程度与具体点评；也可一次提交剩余题目。最后一题提交后自动完成并保存整体总结，已提交题目只读。模型失败保留草稿和此前已保存的评估；并发版本校验阻止过期窗口覆盖服务器内容。
 - 当前课程版本 v3 含 62 道题的固定参考标答，属于系统根据本课材料整理的示范答案，并非老师原始标准答案；评价接受有文本证据的合理不同观点。标答在提交前从公开书架、课程快照与未提交题目响应中移除，提交后随会话持久化并可反复回看，重新打开不调用模型、不重新评分。旧预习会话按完全匹配题目补齐缺失标答，保留原回答、评估与完成时间。
 - 课程按原书章节顺序匹配（包含两个 1975），Night 排除致谢等书末材料；不匹配的版本需人工核对章节，不套用错误页码。课程 Note、问题及原文在开始时保存快照。
-- 启动时自动幂等升级 Schema v6，仅新增 `reading_sessions.preparation_json`，默认旧记录为 `{}`。部署必须保留服务器 `data/`，课程配置随代码发布，不能用本地数据库覆盖线上数据库。
+- 本功能最初随 Schema v6 引入，当时新增 `reading_sessions.preparation_json`，默认旧记录为 `{}`。部署必须保留服务器 `data/`，课程配置随代码发布，不能用本地数据库覆盖线上数据库。
 - 测试：`python -m pytest tests/test_reading.py tests/test_reading_preparation.py tests/test_sqlite_migration.py -q`。
 
 ## 家庭学习对话

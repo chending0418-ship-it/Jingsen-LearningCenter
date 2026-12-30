@@ -20,7 +20,7 @@ import fcntl
 import httpx
 
 from config import config
-from database import ModelSettingsRepository, database_for_data_root, migrate_legacy_data
+from database import ModelSettingsRepository, database_for_data_root
 
 
 class ModelSettingsError(RuntimeError):
@@ -41,15 +41,11 @@ class ModelSettingsService:
     ):
         self.settings_path = Path(settings_path or config.MODEL_SETTINGS_FILE).resolve()
         self.lock_path = self.settings_path.parent / ".model-settings.lock"
-        if self.settings_path.parent == Path(config.DATA_DIR).resolve():
-            self._database = database_for_data_root(config.DATA_DIR)
-            migrate_legacy_data(config.DATA_DIR, self._database)
-        else:
-            self._database = database_for_data_root(self.settings_path.parent)
-            if self.settings_path.is_file() and not ModelSettingsRepository(self._database).read().get("selected_model"):
-                with self.settings_path.open("r", encoding="utf-8") as handle:
-                    ModelSettingsRepository(self._database).write(json.load(handle))
+        self._database = database_for_data_root(self.settings_path.parent)
         self._repository = ModelSettingsRepository(self._database)
+        # 共享库的旧设置只能由首次迁移导入。独立模型库仍兼容外部 JSON。
+        if self.settings_path.parent != Path(config.DATA_DIR).resolve() and not os.getenv("SQLITE_DATABASE_PATH"):
+            self._repository.import_standalone_file(self.settings_path)
         self.api_key = config.OPENAI_API_KEY if api_key is None else api_key
         self.base_url = config.fix_base_url() if base_url is None else base_url
         self.fallback_model = (fallback_model or config.MODEL_NAME).strip()

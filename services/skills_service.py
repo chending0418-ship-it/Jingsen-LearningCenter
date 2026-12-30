@@ -5,10 +5,11 @@ Skills 知识点 SQLite 服务
 import json
 import os
 import threading
+from functools import cached_property
 from typing import Any, Dict, List, Optional
 
 from config import config
-from database import SkillsRepository, database_for_data_root, migrate_legacy_data
+from database import SkillsRepository, SQLiteDatabase, database_for_data_root
 
 
 class SkillsService:
@@ -17,10 +18,15 @@ class SkillsService:
     def __init__(self):
         self.skills_dir = os.path.join(config.DATA_DIR, "skills")
         self.index_path = os.path.join(self.skills_dir, "index.json")
-        self._database = database_for_data_root(config.DATA_DIR)
-        migrate_legacy_data(config.DATA_DIR, self._database)
-        self._repository = SkillsRepository(self._database)
         self._lock = threading.RLock()
+
+    @cached_property
+    def _database(self) -> SQLiteDatabase:
+        return database_for_data_root(config.DATA_DIR)
+
+    @cached_property
+    def _repository(self) -> SkillsRepository:
+        return SkillsRepository(self._database)
 
     def list_sections(self) -> List[Dict[str, Any]]:
         with self._lock:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from functools import cached_property
 from typing import Any, Dict, List, Optional
 
 from config import config
@@ -24,11 +25,14 @@ class GenerationJobService:
         ttl_seconds: Optional[int] = None,
         stale_seconds: Optional[int] = None,
     ):
-        if repository is None:
-            repository = GenerationJobRepository(database_for_data_root(config.DATA_DIR))
-        self.repository = repository
+        if repository is not None:
+            self.repository = repository
         self.ttl_seconds = int(ttl_seconds or config.GENERATION_JOB_TTL_SECONDS)
         self.stale_seconds = int(stale_seconds or config.GENERATION_JOB_STALE_SECONDS)
+
+    @cached_property
+    def repository(self) -> GenerationJobRepository:
+        return GenerationJobRepository(database_for_data_root(config.DATA_DIR))
 
     @staticmethod
     def _now() -> datetime:

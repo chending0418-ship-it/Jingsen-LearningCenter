@@ -76,6 +76,10 @@
 | `value` | `TEXT` | 否 | 无 |  | 状态值 |
 | `updated_at` | `TEXT` | 否 | 无 |  | 最后更新时间 |
 
+主数据与 Todo 分别使用 `legacy_migrated:<path>` 和 `todo_legacy_migrated:<path>`，值为 `1`。路径记录首次导入来源。已经完成的部分在换目录或恢复副本后仍然有效，不补写新路径，不清除旧标记。结构升级由 `schema_migrations` 独立记录。
+
+初次导入使用同一写事务，锁内再次确认迁移状态。缺少标记且已有数据时禁止覆盖。对旧版分两次提交的库，只允许在原目录补导没有记录的未完成部分。启动和发布的处理区别见 [安全更新步骤](updateNew.md)。
+
 ### 3.3 `data_migration_sources`
 
 用途：记录参与初次迁移的 JSON/TXT 文件，以便追溯来源及校验内容。

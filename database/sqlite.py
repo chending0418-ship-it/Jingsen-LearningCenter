@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
 import sqlite3
@@ -628,6 +629,14 @@ def database_for_todo_root(todo_root: str | Path) -> SQLiteDatabase:
     return _cached_database(root / "learning-center.sqlite3")
 
 
+def infer_chinese_library_type(name: str) -> str | None:
+    """Recognize the historical Chinese word lists without rewriting existing rows."""
+    for token, kind in (("conj", "conj_fill"), ("idiom", "idiom_fill"), ("word", "word_discrim")):
+        if token in name:
+            return kind
+    return None
+
+
 class LibraryRepository:
     def __init__(self, database: SQLiteDatabase):
         self.database = database
@@ -645,8 +654,11 @@ class LibraryRepository:
             "created_at": row["created_at"],
             "updated_at": row["updated_at"],
         })
-        if row["library_type"] is not None:
-            payload["library_type"] = row["library_type"]
+        kind = row["library_type"]
+        if not kind and row["subject"] == "chinese":
+            kind = infer_chinese_library_type(row["name"])
+        if kind is not None:
+            payload["library_type"] = kind
         return payload
 
     def _upsert_library(self, connection: sqlite3.Connection, item: Dict[str, Any], archived: bool) -> None:
@@ -658,7 +670,11 @@ class LibraryRepository:
                 archived, created_at, updated_at, archived_at, extra_json)
             VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET subject=excluded.subject, name=excluded.name,
-                legacy_file_name=excluded.legacy_file_name, library_type=excluded.library_type,
+                legacy_file_name=CASE
+                    WHEN NULLIF(libraries.legacy_file_name, '') IS NULL
+                         AND excluded.legacy_file_name=excluded.name THEN libraries.legacy_file_name
+                    ELSE excluded.legacy_file_name END,
+                library_type=excluded.library_type,
                 enabled=excluded.enabled, archived=excluded.archived,
                 created_at=excluded.created_at, updated_at=excluded.updated_at,
                 archived_at=excluded.archived_at, extra_json=excluded.extra_json
@@ -745,9 +761,21 @@ class LibraryRepository:
                 result.append(payload)
         return {"version": 1, "libraries": result}
 
+    @staticmethod
+    def _find_file(connection: sqlite3.Connection, file_name: str) -> sqlite3.Row | None:
+        # Use the same effective key as _row_payload, including pre-migration NULLs.
+        rows = connection.execute(
+            """SELECT id FROM libraries WHERE legacy_file_name = ?
+               OR (name = ? AND (legacy_file_name IS NULL OR legacy_file_name = ''))""",
+            (file_name, file_name),
+        ).fetchall()
+        if len(rows) > 1:
+            raise ValueError("词库文件名冲突，请先核对历史词库")
+        return rows[0] if rows else None
+
     def get_items(self, file_name: str) -> List[str]:
         with self.database.read() as connection:
-            row = connection.execute("SELECT id FROM libraries WHERE legacy_file_name = ?", (file_name,)).fetchone()
+            row = self._find_file(connection, file_name)
             if row is None:
                 return list(self._pending_items.get(file_name, []))
             return [
@@ -758,7 +786,7 @@ class LibraryRepository:
 
     def replace_items(self, file_name: str, items: List[str]) -> None:
         with self.database.transaction() as connection:
-            row = connection.execute("SELECT id FROM libraries WHERE legacy_file_name = ?", (file_name,)).fetchone()
+            row = self._find_file(connection, file_name)
             if row is None:
                 self._pending_items[file_name] = list(items)
                 return
@@ -766,8 +794,77 @@ class LibraryRepository:
 
     def list_file_names(self) -> List[str]:
         with self.database.read() as connection:
-            rows = connection.execute("SELECT legacy_file_name FROM libraries WHERE archived = 0 ORDER BY legacy_file_name").fetchall()
-        return [str(row["legacy_file_name"]) for row in rows if row["legacy_file_name"]]
+            rows = connection.execute(
+                "SELECT COALESCE(NULLIF(legacy_file_name, ''), name) FROM libraries WHERE archived = 0 ORDER BY 1"
+            ).fetchall()
+        return [row[0] for row in rows]
+
+    def _updated_library(
+        self, connection: sqlite3.Connection, library_id: str, missing: str = "词库不存在",
+    ) -> Dict[str, Any]:
+        row = connection.execute("SELECT * FROM libraries WHERE id = ?", (library_id,)).fetchone()
+        if row is None:
+            raise ValueError(missing)
+        payload = self._row_payload(row)
+        # Reject inconsistent historical aliases before committing any edits.
+        self._find_file(connection, payload["file_name"])
+        payload["archived"] = bool(row["archived"])
+        payload["archived_at"] = row["archived_at"]
+        payload["total_items"] = connection.execute(
+            "SELECT COUNT(*) FROM library_items WHERE library_id = ?", (library_id,)
+        ).fetchone()[0]
+        return payload
+
+    def update_metadata(
+        self, library_id: str, name: str | None, library_type: str | None, updated_at: str,
+    ) -> Dict[str, Any]:
+        # Check active and archived aliases under the same write lock as the rename.
+        # The old TXT and its provenance (legacy_file_name) remain unchanged.
+        with self.database.transaction() as connection:
+            if name and connection.execute(
+                "SELECT 1 FROM libraries WHERE id <> ? AND (name = ? OR legacy_file_name = ?)",
+                (library_id, name, name),
+            ).fetchone():
+                raise ValueError("词库名称或文件名已存在（含已归档词库）")
+            changed = connection.execute(
+                """UPDATE libraries SET name = COALESCE(?, name), library_type = ?, updated_at = ?
+                   WHERE id = ? AND archived = 0""",
+                (name, library_type, updated_at, library_id),
+            )
+            if not changed.rowcount:
+                raise ValueError("词库不存在或已归档")
+            return self._updated_library(connection, library_id)
+
+    def set_enabled(self, library_id: str, enabled: bool, now: str) -> Dict[str, Any]:
+        with self.database.transaction() as connection:
+            changed = connection.execute(
+                "UPDATE libraries SET enabled = ?, updated_at = ? WHERE id = ? AND archived = 0",
+                (int(enabled), now, library_id),
+            )
+            if not changed.rowcount:
+                raise ValueError("词库不存在")
+            return self._updated_library(connection, library_id)
+
+    def set_archived(self, library_id: str, archived: bool, now: str) -> Dict[str, Any]:
+        with self.database.transaction() as connection:
+            # Repeating the same request must preserve both timestamps and enabled state.
+            connection.execute(
+                """UPDATE libraries SET enabled = 0, archived = ?, archived_at = ?, updated_at = ?
+                   WHERE id = ? AND archived <> ?""",
+                (int(archived), now if archived else None, now, library_id, int(archived)),
+            )
+            return self._updated_library(
+                connection, library_id, "词库不存在" if archived else "归档词库不存在"
+            )
+
+    def replace_library_items(self, library_id: str, items: List[str], now: str) -> Dict[str, Any]:
+        with self.database.transaction() as connection:
+            target = self._updated_library(connection, library_id)
+            if target["archived"]:
+                raise ValueError("归档词库需先取消归档，才能编辑词条")
+            self._replace_items(connection, library_id, items)
+            connection.execute("UPDATE libraries SET updated_at = ? WHERE id = ?", (now, library_id))
+            return self._updated_library(connection, library_id)
 
     def get_merge_source(self, connection: sqlite3.Connection, library_id: str) -> Dict[str, Any]:
         row = connection.execute("SELECT * FROM libraries WHERE id = ?", (library_id,)).fetchone()
@@ -780,17 +877,23 @@ class LibraryRepository:
         )]
         return payload
 
-    def merge_name_exists(self, connection: sqlite3.Connection, name: str) -> bool:
+    def library_name_exists(self, connection: sqlite3.Connection, name: str) -> bool:
         return connection.execute(
             "SELECT 1 FROM libraries WHERE name = ? OR legacy_file_name = ?", (name, name)
         ).fetchone() is not None
+
+    def insert_library(self, connection: sqlite3.Connection, entry: Dict[str, Any]) -> None:
+        # The caller holds the write lock. Never stage items by a potentially reused name.
+        if self.library_name_exists(connection, entry["name"]):
+            raise ValueError("词库名称或文件名已存在（含已归档词库）")
+        self._upsert_library(connection, entry, False)
+        self._replace_items(connection, entry["id"], entry["items"])
 
     def save_library_merge(
         self, connection: sqlite3.Connection, entry: Dict[str, Any], sources: List[Dict[str, Any]]
     ) -> None:
         """Use the caller's transaction; preserve every original item and unrelated library."""
-        self._upsert_library(connection, entry, False)
-        self._replace_items(connection, entry["id"], entry["items"])
+        self.insert_library(connection, entry)
         for source in sources:
             if source["action"] == "keep":
                 continue
@@ -1094,6 +1197,16 @@ class ModelSettingsRepository:
         with self.database.read() as connection:
             row = connection.execute("SELECT selected_model,updated_at FROM model_settings WHERE id=1").fetchone()
         return {"version": 1, "selected_model": row["selected_model"] if row else None, "updated_at": row["updated_at"] if row else None}
+
+    def import_standalone_file(self, path: Path) -> None:
+        """Legacy external model directories have a separate database."""
+        if not path.is_file():
+            return
+        with self.database.transaction() as connection:
+            if _has_user_data(connection):
+                return
+            self.write(_read_json(path, {}), connection)
+            _record_source(connection, path)
 
     def write(self, payload: Dict[str, Any], connection: sqlite3.Connection | None = None) -> None:
         def operation(conn: sqlite3.Connection) -> None:
@@ -1825,7 +1938,7 @@ def _read_json(path: Path, fallback: Dict[str, Any]) -> Dict[str, Any]:
 def _record_source(connection: sqlite3.Connection, path: Path) -> None:
     if not path.is_file(): return
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    connection.execute("INSERT OR REPLACE INTO data_migration_sources(source_path,sha256,imported_at) VALUES(?,?,?)", (str(path.resolve()), digest, _now()))
+    connection.execute("INSERT OR IGNORE INTO data_migration_sources(source_path,sha256,imported_at) VALUES(?,?,?)", (str(path.resolve()), digest, _now()))
 
 
 def _parse_legacy_items(path: Path, subject: str) -> List[str]:
@@ -1836,43 +1949,101 @@ def _parse_legacy_items(path: Path, subject: str) -> List[str]:
     return [item.strip() for item in re.split(separator, content) if item.strip()]
 
 
-def migrate_todo_legacy_data(todo_root: str | Path, database: SQLiteDatabase | None = None) -> Dict[str, Any]:
-    root = Path(todo_root).resolve()
-    db = database or database_for_todo_root(root)
+# The path in the original marker is audit information, not a database identity.
+# Continue writing the historical format so that older tools recognize a fresh import.
+_MAIN_MARKER = "legacy_migrated:"
+_TODO_MARKER = "todo_legacy_migrated:"
+_MAIN_TARGETS = (
+    "libraries", "library_items", "skill_sections", "skills", "skill_question_types",
+    "skill_tags", "practice_reports", "practice_report_items", "model_settings",
+)
+_TODO_TARGETS = (
+    "todo_settings", "todo_subjects", "todo_templates", "todo_template_weekdays",
+    "todo_tasks", "todo_task_history", "todo_reports", "points_ledger",
+    "todo_family_schedule", "todo_family_schedule_labels",
+)
+
+
+def _migration_markers(connection: sqlite3.Connection) -> dict[str, str]:
+    # GLOB treats the underscores in these prefixes literally, unlike LIKE.
+    return {row[0]: row[1] for row in connection.execute(
+        "SELECT key,value FROM app_state WHERE key GLOB ? OR key GLOB ?",
+        (_MAIN_MARKER + "*", _TODO_MARKER + "*"),
+    )}
+
+
+def _has_rows(connection: sqlite3.Connection, tables: Iterable[str]) -> bool:
+    for table in tables:
+        quoted = table.replace('"', '""')
+        if connection.execute(f'SELECT 1 FROM "{quoted}" LIMIT 1').fetchone():
+            return True
+    return False
+
+
+def _has_user_data(connection: sqlite3.Connection) -> bool:
+    # Include app_state, migration receipts and previously issued row IDs. A database
+    # with records outside legacy import targets is not an empty installation.
+    tables = (row[0] for row in connection.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' "
+        "AND (name NOT GLOB 'sqlite_*' OR name = 'sqlite_sequence') AND name <> 'schema_migrations'"
+    ))
+    return _has_rows(connection, tables)
+
+
+def _valid_markers(markers: dict[str, str]) -> bool:
+    return all(value == "1" and key not in (_MAIN_MARKER, _TODO_MARKER)
+               for key, value in markers.items())
+
+
+def _import_status(
+    connection: sqlite3.Connection, markers: dict[str, str], prefix: str, other_key: str,
+) -> str:
+    if not markers:
+        return "protected_existing_data" if _has_user_data(connection) else "pending"
+    if not _valid_markers(markers):
+        return "protected_existing_data"
+    if any(key.startswith(prefix) for key in markers):
+        return "already_migrated"
+
+    # Older versions committed the main and Todo imports separately. Only resume
+    # the missing part in the original location and with empty destination tables.
+    if markers != {other_key: "1"}:
+        return "protected_relocated"
+
+    # A lost marker must not resurrect records deliberately cleared after import.
+    # Only receipts belonging to the already completed scope are expected here.
+    completed_root = Path(other_key.split(":", 1)[1])
+    for row in connection.execute("SELECT source_path FROM data_migration_sources"):
+        source = Path(row[0])
+        if not source.is_relative_to(completed_root):
+            return "protected_existing_data"
+        if prefix == _TODO_MARKER and source.parent not in (completed_root, completed_root / "skills"):
+            return "protected_existing_data"
+
+    tables = _TODO_TARGETS if prefix == _TODO_MARKER else _MAIN_TARGETS
+    return "protected_existing_data" if _has_rows(connection, tables) else "pending"
+
+
+def _import_todo(root: Path, db: SQLiteDatabase, connection: sqlite3.Connection) -> None:
     repository = TodoRepository(db)
-    state_key = f"todo_legacy_migrated:{root}"
-    with db.read() as connection:
-        if connection.execute("SELECT 1 FROM app_state WHERE key=?", (state_key,)).fetchone():
-            return {"todo_migrated": False}
-    with db.transaction() as connection:
-        # 多个 Gunicorn worker 可能同时通过事务外的快速检查；写事务拿到锁后
-        # 必须再次确认，确保只有一个 worker 执行首次迁移。
-        if connection.execute("SELECT 1 FROM app_state WHERE key=?", (state_key,)).fetchone():
-            return {"todo_migrated": False}
-        settings = _read_json(root / "settings.json", {})
-        if settings: repository.write_settings(settings, connection)
-        subjects = _read_json(root / "subjects.json", {"subjects": []})
-        if subjects.get("subjects"): repository.replace_subjects(subjects, connection)
-        templates = _read_json(root / "templates.json", {"templates": []})
-        if templates.get("templates"): repository.replace_templates(templates, connection)
-        repository.replace_reports(_read_json(root / "reports.json", {"reports": []}), connection)
-        repository.replace_ledger(_read_json(root / "points-ledger.json", {"transactions": []}), connection)
-        for path in sorted((root / "tasks").glob("*.json")):
-            repository.replace_tasks(path.stem, _read_json(path, {"tasks": []}), connection)
-        for path in [root / "settings.json", root / "subjects.json", root / "templates.json", root / "reports.json", root / "points-ledger.json", *sorted((root / "tasks").glob("*.json"))]:
-            _record_source(connection, path)
-        connection.execute("INSERT INTO app_state(key,value,updated_at) VALUES(?,?,?)", (state_key, "1", _now()))
-    return {"todo_migrated": True}
+    settings = _read_json(root / "settings.json", {})
+    if settings: repository.write_settings(settings, connection)
+    subjects = _read_json(root / "subjects.json", {"subjects": []})
+    if subjects.get("subjects"): repository.replace_subjects(subjects, connection)
+    templates = _read_json(root / "templates.json", {"templates": []})
+    if templates.get("templates"): repository.replace_templates(templates, connection)
+    repository.replace_reports(_read_json(root / "reports.json", {"reports": []}), connection)
+    repository.replace_ledger(_read_json(root / "points-ledger.json", {"transactions": []}), connection)
+    task_files = sorted((root / "tasks").glob("*.json"))
+    for path in task_files:
+        repository.replace_tasks(path.stem, _read_json(path, {"tasks": []}), connection)
+    sources = [root / name for name in ("settings.json", "subjects.json", "templates.json",
+                                         "reports.json", "points-ledger.json")]
+    for path in sources + task_files:
+        _record_source(connection, path)
 
 
-def migrate_legacy_data(data_root: str | Path | None = None, database: SQLiteDatabase | None = None) -> Dict[str, Any]:
-    root = Path(data_root or config.DATA_DIR).resolve()
-    db = database or database_for_data_root(root)
-    state_key = f"legacy_migrated:{root}"
-    with db.read() as connection:
-        if connection.execute("SELECT 1 FROM app_state WHERE key=?", (state_key,)).fetchone():
-            return {"database_path": str(db.path), "migrated": False}
-
+def _import_main(root: Path, db: SQLiteDatabase, connection: sqlite3.Connection) -> None:
     library_repository = LibraryRepository(db)
     skills_repository = SkillsRepository(db)
     report_repository = ReportRepository(db)
@@ -1890,37 +2061,100 @@ def migrate_legacy_data(data_root: str | Path | None = None, database: SQLiteDat
         now = _now()
         active_rows.append({"id": uuid.uuid5(uuid.NAMESPACE_URL, f"jingsen-library:{path.stem}").hex, "subject": subject, "name": path.stem, "file_name": path.stem, "enabled": True, "created_at": now, "updated_at": now})
 
+    # Preserve the type inference formerly performed on every service construction.
+    for entry in active_rows + archived_rows:
+        name = str(entry.get("name") or entry.get("file_name") or "")
+        if entry.get("subject") == "chinese" and not entry.get("library_type"):
+            entry["library_type"] = infer_chinese_library_type(name)
+
+    library_repository.replace_registry({"version": 1, "libraries": active_rows}, connection)
+    library_repository.replace_archive({"version": 1, "libraries": archived_rows}, connection)
+    # replace_archive already persisted embedded lists, including explicitly empty lists.
+    from_files = active_rows + [row for row in archived_rows if not isinstance(row.get("items"), list)]
+    for row in from_files:
+        filename = row.get("file_name") or row["name"]
+        items = _parse_legacy_items(root / f"{filename}.txt", str(row.get("subject") or "english"))
+        library_repository._replace_items(connection, str(row["id"]), items)
+
+    index_path = root / "skills" / "index.json"
+    index = _read_json(index_path, {"version": 1, "files": []})
+    skills_repository.replace_index(index, connection)
+    for entry in index.get("files", []):
+        if isinstance(entry, dict) and entry.get("file"):
+            source_path = root / "skills" / str(entry["file"])
+            skills_repository.replace_source(str(entry["file"]), _read_json(source_path, {"skills": []}), connection)
+            _record_source(connection, source_path)
+
+    report_path = root / "report_history.json"
+    report_repository.replace_all(_read_json(report_path, {"reports": []}), connection)
+    model_path = root / "model-settings.json"
+    if root == Path(config.DATA_DIR).resolve():
+        configured = Path(config.MODEL_SETTINGS_FILE).resolve()
+        # An external directory without a shared DB override has its own model store.
+        if configured.parent == root or os.environ.get("SQLITE_DATABASE_PATH"):
+            model_path = configured
+    model_payload = _read_json(model_path, {})
+    if model_payload: model_repository.write(model_payload, connection)
+    for path in (registry_path, archive_path, index_path, report_path, model_path, *sorted(root.glob("*.txt"))):
+        _record_source(connection, path)
+
+
+def _migrate_legacy(
+    db: SQLiteDatabase, root: Path, todo_root: Path, *, todo_only: bool = False,
+) -> Dict[str, Any]:
+    main_key, todo_key = _MAIN_MARKER + str(root), _TODO_MARKER + str(todo_root)
+    result: Dict[str, Any] = {"todo_migrated": False, "todo_status": "already_migrated"}
+    if not todo_only:
+        result.update(database_path=str(db.path), migrated=False, status="already_migrated")
+
+    with db.read() as connection:
+        markers = _migration_markers(connection)
+        if _valid_markers(markers) and any(k.startswith(_TODO_MARKER) for k in markers):
+            if todo_only or any(k.startswith(_MAIN_MARKER) for k in markers):
+                return result
+
+    # Recheck after BEGIN IMMEDIATE. Decide both scopes before importing anything,
+    # then commit the data, receipts and markers in one transaction.
     with db.transaction() as connection:
-        # 这是多 worker 启动时的权威检查。第二个 worker 会等待第一个事务
-        # 提交，然后在这里直接退出，不会重复导入或触发主键冲突。
-        if connection.execute("SELECT 1 FROM app_state WHERE key=?", (state_key,)).fetchone():
-            return {"database_path": str(db.path), "migrated": False}
-        library_repository.replace_registry({"version": 1, "libraries": active_rows}, connection)
-        library_repository.replace_archive({"version": 1, "libraries": archived_rows}, connection)
-        for row in active_rows:
-            items = _parse_legacy_items(root / f"{row.get('file_name') or row.get('name')}.txt", str(row.get("subject") or "english"))
-            library_repository._replace_items(connection, str(row["id"]), items)
-        for row in archived_rows:
-            items = row.get("items") if isinstance(row.get("items"), list) else _parse_legacy_items(root / f"{row.get('file_name') or row.get('name')}.txt", str(row.get("subject") or "english"))
-            library_repository._replace_items(connection, str(row["id"]), items)
+        markers = _migration_markers(connection)
+        todo_status = _import_status(connection, markers, _TODO_MARKER, main_key)
+        if not todo_only:
+            # Without markers the empty-database check covers both scopes.
+            status = _import_status(connection, markers, _MAIN_MARKER, todo_key) if markers else todo_status
+            if status == "pending":
+                _import_main(root, db, connection)
+                _mark_imported(connection, main_key)
+                status = "imported"
+            result.update(migrated=status == "imported", status=status)
+        if todo_status == "pending":
+            _import_todo(todo_root, db, connection)
+            _mark_imported(connection, todo_key)
+            todo_status = "imported"
+        result.update(todo_migrated=todo_status == "imported", todo_status=todo_status)
+    if any(str(result.get(k, "")).startswith("protected_") for k in ("status", "todo_status")):
+        logging.getLogger(__name__).warning(
+            "Skipped unsafe legacy import (main=%s, todo=%s). Verify migration history before manual recovery.",
+            result.get("status", "not_requested"), todo_status,
+        )
+    return result
 
-        index_path = root / "skills" / "index.json"
-        index = _read_json(index_path, {"version": 1, "files": []})
-        skills_repository.replace_index(index, connection)
-        for entry in index.get("files", []):
-            if isinstance(entry, dict) and entry.get("file"):
-                source_path = root / "skills" / str(entry["file"])
-                skills_repository.replace_source(str(entry["file"]), _read_json(source_path, {"skills": []}), connection)
-                _record_source(connection, source_path)
 
-        report_path = root / "report_history.json"
-        report_repository.replace_all(_read_json(report_path, {"reports": []}), connection)
-        model_path = root / "model-settings.json"
-        model_payload = _read_json(model_path, {})
-        if model_payload: model_repository.write(model_payload, connection)
-        for path in (registry_path, archive_path, index_path, report_path, model_path, *sorted(root.glob("*.txt"))):
-            _record_source(connection, path)
-        connection.execute("INSERT INTO app_state(key,value,updated_at) VALUES(?,?,?)", (state_key, "1", _now()))
+def _mark_imported(connection: sqlite3.Connection, key: str) -> None:
+    connection.execute(
+        "INSERT INTO app_state(key,value,updated_at) VALUES(?,?,?)", (key, "1", _now())
+    )
 
-    todo_result = migrate_todo_legacy_data(root / "learning-todo", db)
-    return {"database_path": str(db.path), "migrated": True, **todo_result}
+
+def migrate_todo_legacy_data(todo_root: str | Path, database: SQLiteDatabase | None = None) -> Dict[str, Any]:
+    root = Path(todo_root).resolve()
+    db = database or database_for_todo_root(root)
+    parent = Path(config.DATA_DIR).resolve() if root == Path(config.TODO_DATA_DIR).resolve() else root.parent
+    return _migrate_legacy(db, parent, root, todo_only=True)
+
+
+def migrate_legacy_data(data_root: str | Path | None = None, database: SQLiteDatabase | None = None) -> Dict[str, Any]:
+    root = Path(data_root or config.DATA_DIR).resolve()
+    db = database or database_for_data_root(root)
+    todo_root = (Path(config.TODO_DATA_DIR).resolve() if root == Path(config.DATA_DIR).resolve()
+                 else (root / "learning-todo").resolve())
+    return _migrate_legacy(db, root, todo_root)
