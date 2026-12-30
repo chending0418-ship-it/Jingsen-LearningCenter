@@ -5,10 +5,11 @@ SQLite 报告历史服务
 import os
 import uuid
 from datetime import datetime, timedelta
+from functools import cached_property
 from typing import Any, Dict, List, Optional
 
 from config import config
-from database import ReportRepository, database_for_data_root, migrate_legacy_data
+from database import ReportRepository, SQLiteDatabase, database_for_data_root
 
 
 class ReportHistoryService:
@@ -17,10 +18,14 @@ class ReportHistoryService:
     def __init__(self):
         self.data_dir = config.DATA_DIR
         self.file_path = os.path.join(self.data_dir, "report_history.json")
-        self._database = database_for_data_root(self.data_dir)
-        migrate_legacy_data(self.data_dir, self._database)
-        self._repository = ReportRepository(self._database)
-        os.makedirs(self.data_dir, exist_ok=True)
+
+    @cached_property
+    def _database(self) -> SQLiteDatabase:
+        return database_for_data_root(self.data_dir)
+
+    @cached_property
+    def _repository(self) -> ReportRepository:
+        return ReportRepository(self._database)
 
     def add_report(self, report: Dict[str, Any]) -> Dict[str, Any]:
         now = datetime.now()

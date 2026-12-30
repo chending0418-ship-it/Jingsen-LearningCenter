@@ -90,7 +90,9 @@ class LearningTodoService:
         self.schedule_path = self.data_dir / "family-schedule.json"
         self.lock_path = self.data_dir / ".storage.lock"
         self._database = database_for_todo_root(self.data_dir)
-        migrate_todo_legacy_data(self.data_dir, self._database)
+        # 应用的共享库由 startup 统一迁移。独立 Todo 存储仍使用自身的导入入口。
+        if self.data_dir != Path(config.TODO_DATA_DIR).resolve():
+            migrate_todo_legacy_data(self.data_dir, self._database)
         self._repository = TodoRepository(self._database)
         self.timezone_name = timezone_name or config.TODO_TIMEZONE
         self.timezone = ZoneInfo(self.timezone_name)
@@ -311,13 +313,6 @@ class LearningTodoService:
                 now = self._now()
                 subjects = [{**subject, "created_at": now, "updated_at": now} for subject in DEFAULT_SUBJECTS]
                 self._atomic_write_json(self.subjects_path, {"version": 1, "subjects": subjects})
-            if not self._repository.read_templates().get("templates"):
-                self._atomic_write_json(self.templates_path, {"version": 1, "templates": []})
-            if not self._repository.read_reports().get("reports"):
-                self._atomic_write_json(self.reports_path, {"version": 1, "reports": []})
-            if not self._repository.read_ledger().get("transactions"):
-                self._atomic_write_json(self.points_ledger_path, {"version": 1, "transactions": []})
-
             # 验证必要字段，防止错误数据延迟到请求时才暴露。
             if not isinstance(self._subjects_unlocked().get("subjects"), list):
                 raise TodoDataError("subjects.json 的 subjects 必须是数组")

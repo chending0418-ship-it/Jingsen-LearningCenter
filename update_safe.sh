@@ -5,6 +5,7 @@ set -Eeuo pipefail
 APP_DIR="${APP_DIR:-/www/wwwroot/learningcenter/app}"
 BACKUP_ROOT="${BACKUP_ROOT:-/www/wwwroot/learningcenter/backups}"
 BRANCH="${BRANCH:-deploy/tencent-learningcenter-path}"
+EXPECTED_COMMIT="${EXPECTED_COMMIT:-}"
 PYTHON_BIN="${PYTHON_BIN:-/www/server/pyporject_evn/versions/3.11.15/bin/python3}"
 RUN_AS_USER="${RUN_AS_USER:-www}"
 RUN_AS_GROUP="${RUN_AS_GROUP:-$RUN_AS_USER}"
@@ -18,6 +19,8 @@ DEPLOY_STAMP="$(date +%Y%m%d-%H%M%S)-$$"
 SNAPSHOT_DIR="$BACKUP_ROOT/releases/$DEPLOY_STAMP"
 DATA_SNAPSHOT="$SNAPSHOT_DIR/data"
 ENV_SNAPSHOT="$SNAPSHOT_DIR/app.env"
+LOG_SNAPSHOT="$SNAPSHOT_DIR/server.log"
+SERVER_LOG_SAVED=0
 DATA_MANIFEST="$SNAPSHOT_DIR/data-manifest.json"
 LIBRARY_DATA_RECEIPT="$SNAPSHOT_DIR/library-data-backup.json"
 LATEST_LINK="$BACKUP_ROOT/latest"
@@ -137,14 +140,61 @@ PY
   log "已创建一致性 SQLite 快照: $target"
 }
 
+# 首次取消跟踪时 reset --hard 会移除旧版 server.log，.gitignore 无法保护它。
+# 停写后在仓库外留存独立副本。再次部署时原日志通常还在，原位核对，不截断。
+protect_server_log() {
+  "$PYTHON_BIN" - "$1" "$2" <<'PY'
+import os
+import shutil
+import stat
+import sys
+import tempfile
+from pathlib import Path
+
+source, target = map(Path, sys.argv[1:])
+
+def open_log(path):
+    if not stat.S_ISREG(path.lstat().st_mode):
+        raise SystemExit(f"拒绝处理符号链接或非普通文件: {path}")
+    return os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb")
+
+def verify(original, copy):
+    original.seek(0)
+    copy.seek(0)
+    for block in iter(lambda: original.read(1024 * 1024), b""):
+        if copy.read(len(block)) != block:
+            raise SystemExit("server.log 内容不一致，停止更新")
+    if copy.read(1):
+        raise SystemExit("server.log 长度不一致，停止更新")
+
+with open_log(source) as original:
+    if os.path.lexists(target):
+        with open_log(target) as current:
+            verify(original, current)
+            os.fchmod(current.fileno(), 0o600)
+    else:
+        with tempfile.NamedTemporaryFile(dir=target.parent) as temporary:
+            shutil.copyfileobj(original, temporary)
+            temporary.flush()
+            os.fsync(temporary.fileno())
+            verify(original, temporary)
+            # 只在目标仍不存在时发布已核验的 0600 文件，绝不跟随或覆盖链接。
+            os.link(temporary.name, target)
+PY
+}
+
 log "开始安全更新：代码与服务器数据分离"
 [ -d "$APP_DIR" ] || fail "项目目录不存在: $APP_DIR"
 [ -d "$APP_DIR/.git" ] || fail "$APP_DIR 不是 Git 项目"
 [ -x "$PYTHON_BIN" ] || fail "Python 不可执行: $PYTHON_BIN"
 
+if [ -n "$EXPECTED_COMMIT" ] && ! [[ "$EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+  fail "EXPECTED_COMMIT 必须是完整的 40 位小写提交 SHA"
+fi
+
 cd "$APP_DIR"
 mkdir -p "$BACKUP_ROOT/releases"
-mkdir -p "$SNAPSHOT_DIR"
+mkdir -m 700 "$SNAPSHOT_DIR"
 
 # 归档功能首次上线时允许显式创建空文件；之后缺失必须视为数据事故并停止部署。
 if [ ! -f "data/$SQLITE_DB_RELATIVE" ]; then
@@ -174,6 +224,12 @@ if [ -f ".env" ]; then
   cp -a ".env" "$ENV_SNAPSHOT"
   chmod 600 "$ENV_SNAPSHOT"
   log "已快照 .env"
+fi
+
+if [ -e server.log ] || [ -L server.log ]; then
+  protect_server_log "$APP_DIR/server.log" "$LOG_SNAPSHOT"
+  SERVER_LOG_SAVED=1
+  log "已在发布快照中备份并核验 server.log"
 fi
 
 if [ -f "scripts/validate_persistent_data.py" ]; then
@@ -208,9 +264,23 @@ log "最新快照链接: $LATEST_LINK"
 
 # 2. 同步代码。真实数据已在 APP_DIR 外部完成快照。
 log "同步远端分支: $BRANCH"
-run_git fetch origin
+# 远端分支不存在时直接失败，不能沿用上一次 fetch 留下的跟踪引用。
+run_git fetch origin "refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
+if [ "$SERVER_LOG_SAVED" = 1 ]; then
+  # fetch 期间若有追加或轮转，不能用旧快照覆盖更新的日志。
+  protect_server_log "$APP_DIR/server.log" "$LOG_SNAPSHOT"
+elif [ -e server.log ] || [ -L server.log ]; then
+  fail "备份后出现新的 server.log，请确认已停写"
+fi
+# 固定本次核验的提交，避免其他 fetch 在 checkout 后推进远端跟踪引用。
+TARGET_COMMIT="$(run_git rev-parse --verify "refs/remotes/origin/$BRANCH^{commit}")"
+if [ -n "$EXPECTED_COMMIT" ] && [ "$TARGET_COMMIT" != "$EXPECTED_COMMIT" ]; then
+  fail "远端 $BRANCH 为 $TARGET_COMMIT，与 EXPECTED_COMMIT=$EXPECTED_COMMIT 不符，停止更新"
+fi
+log "本次发布提交: $TARGET_COMMIT"
 run_git checkout "$BRANCH"
-run_git reset --hard "origin/$BRANCH"
+run_git reset --hard "$TARGET_COMMIT"
+[ "$(run_git rev-parse --verify HEAD)" = "$TARGET_COMMIT" ] || fail "更新后的 HEAD 与核验提交不符"
 
 # 暂存新代码版本自带的数据种子，恢复真实数据后只补缺，不覆盖。
 CODE_DATA_TEMP="$(mktemp -d "$BACKUP_ROOT/.code-data.XXXXXX")"
@@ -218,7 +288,7 @@ if [ -d "data" ]; then
   cp -a "data/." "$CODE_DATA_TEMP/"
 fi
 
-run_git clean -fd -e .env
+run_git clean -fd -e .env -e server.log
 
 # 3. 原样恢复发布前的整个 data；词库、Skills、Reports、Todo 一起恢复。
 rm -rf "$APP_DIR/data"
@@ -233,6 +303,11 @@ fi
 if [ -f "$ENV_SNAPSHOT" ]; then
   cp -a "$ENV_SNAPSHOT" "$APP_DIR/.env"
   log "已恢复 .env"
+fi
+
+if [ "$SERVER_LOG_SAVED" = 1 ]; then
+  protect_server_log "$LOG_SNAPSHOT" "$APP_DIR/server.log"
+  log "已保留并核验 server.log"
 fi
 
 # 4. 清单校验保证发布前已有的每个数据文件都还在且内容未变化。
@@ -251,10 +326,10 @@ else
   log "已按配置跳过依赖安装"
 fi
 
-log "执行 JSON/TXT 到 SQLite 的幂等迁移"
-"$PYTHON_BIN" scripts/migrate_to_sqlite.py
+# 显式执行 SQLite 结构升级和首次旧数据导入，再单独核实应用导入与 Todo 存储。
+log "执行 SQLite 结构升级与旧数据迁移检查"
+"$PYTHON_BIN" scripts/migrate_to_sqlite.py --require-safe-import
 
-# 导入应用会执行 Todo JSON 启动校验，并在首次上线时创建独立目录默认文件。
 log "执行应用导入和 Todo 存储校验"
 "$PYTHON_BIN" -c "from main import app; from services.learning_todo_service import get_learning_todo_service; get_learning_todo_service().validate_storage(); print(app.title)"
 # 上面的导入可能创建新版新增的数据文件；再次统一归属，确保 Gunicorn 的 www

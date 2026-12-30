@@ -5,6 +5,7 @@ AI 生成器模块
 import json
 import logging
 import asyncio
+from functools import cached_property
 from typing import Dict, Any, Optional
 from openai import OpenAI
 from config import config
@@ -21,16 +22,14 @@ class AIGenerator:
     NO_MINIMAL_REASONING_MODELS = {"gpt-5.6-luna"}
     NO_REASONING_MODELS = {"gpt-5.4-nano", "gpt-5.4-nano-2026-03-17", "gpt-5.6-luna"}
     
-    def __init__(self):
-        """初始化 OpenAI 客户端"""
-        self.client = OpenAI(
+    @cached_property
+    def client(self) -> OpenAI:
+        """首次生成题目时再创建客户端，导入路由不需要 API 凭据。"""
+        return OpenAI(
             api_key=config.OPENAI_API_KEY,
             base_url=config.fix_base_url(),
             timeout=config.AI_REQUEST_TIMEOUT,
             max_retries=1
-        )
-        logger.info(
-            "AIGenerator initialized; active model is resolved from persistent settings per request"
         )
 
     @property

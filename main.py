@@ -3,6 +3,7 @@ Jingsen 学习中心 1.0 - 主应用入口
 多学科题目生成后端系统
 """
 import logging
+from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import quote
 
@@ -26,8 +27,34 @@ logger = logging.getLogger(__name__)
 
 BASE_PATH = "/learningcenter"
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    logger.info("="*50)
+    logger.info("Jingsen 学习中心 1.0 启动中...")
+    # ASGI 进程启动时完成建表和首次迁移，失败时不接受请求。
+    migration = migrate_legacy_data()
+    logger.info("SQLite 数据库: %s", migration["database_path"])
+    logger.info(f"模型: {get_model_settings_service().get_selected_model()}")
+    logger.info(f"端口: {config.PORT}")
+    logger.info("="*50)
+
+    # 验证配置
+    try:
+        config.validate()
+        logger.info("✓ 配置验证通过")
+    except ValueError as e:
+        logger.error(f"✗ 配置验证失败: {str(e)}")
+
+    try:
+        yield
+    finally:
+        logger.info("Jingsen 学习中心 1.0 正在关闭...")
+
+
 # 创建 FastAPI 应用
 app = FastAPI(
+    lifespan=lifespan,
     title="Jingsen 学习中心 1.0",
     description="多学科智能题目生成系统 API",
     version="1.0.0",
@@ -432,29 +459,6 @@ async def redirect_legacy_admin_reading(request: Request):
     return redirect_with_query(request, "/admin/learningcenter/reading")
 
 
-@app.on_event("startup")
-async def startup_event():
-    """应用启动事件"""
-    logger.info("="*50)
-    logger.info("Jingsen 学习中心 1.0 启动中...")
-    logger.info(f"模型: {get_model_settings_service().get_selected_model()}")
-    logger.info(f"端口: {config.PORT}")
-    logger.info("="*50)
-
-    # 验证配置
-    try:
-        config.validate()
-        logger.info("✓ 配置验证通过")
-    except ValueError as e:
-        logger.error(f"✗ 配置验证失败: {str(e)}")
-
-
-@app.on_event("shutdown")
-async def shutdown_event():
-    """应用关闭事件"""
-    logger.info("Jingsen 学习中心 1.0 正在关闭...")
-
-
 if __name__ == "__main__":
     import uvicorn
 
@@ -465,5 +469,3 @@ if __name__ == "__main__":
         port=config.PORT,
         log_level="info"
     )
-    migration = migrate_legacy_data()
-    logger.info(f"SQLite 数据库: {migration['database_path']}")
